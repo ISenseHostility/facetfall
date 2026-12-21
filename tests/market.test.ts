@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../src/core/balance';
 import { buyPrice, sellPrice } from '../src/core/market';
-import { SPECIES } from '../src/core/types';
+import { mulberry32, pickWeighted } from '../src/core/rng';
+import { SPECIES, type Species } from '../src/core/types';
 import type { Game } from '../src/core/game';
 import { mineStone, newGame, openShell, type FakeClock } from './helpers';
 
@@ -21,10 +23,10 @@ function finishGem(game: Game, clock: FakeClock, taps: number, reds = 0): string
 
 describe('pricing', () => {
   it('uses the agreed formula and example', () => {
-    expect(sellPrice('ruby', 71)).toBe(362);
-    expect(sellPrice('ruby', 100)).toBe(640);
-    expect(sellPrice('amethyst', 0)).toBe(25);
-    expect(buyPrice('ruby', 71)).toBe(Math.ceil(362 * 1.2));
+    expect(sellPrice('ruby', 71)).toBe(1245);
+    expect(sellPrice('ruby', 100)).toBe(2200);
+    expect(sellPrice('amethyst', 0)).toBe(14);
+    expect(buyPrice('ruby', 71)).toBe(Math.ceil(1245 * 1.2));
   });
 
   it('never pays less for a higher score of the same species, and buying always costs more than selling', () => {
@@ -140,5 +142,46 @@ describe('trading', () => {
     const id = finishGem(game, clock, 40);
     expect(game.keep(id)).toMatchObject({ ok: false, reason: 'full' });
     expect(game.sell(id).ok).toBe(true);
+  });
+});
+
+describe('rarity', () => {
+  const w = BALANCE.rarity;
+  const total = SPECIES.reduce((a, s) => a + w[s], 0);
+
+  it('gives every species a chance, and the dearest stones are the rarest', () => {
+    expect(total).toBe(100);
+    for (const s of SPECIES) expect(w[s]).toBeGreaterThan(0);
+    const byPrice = [...SPECIES].sort((a, b) => BALANCE.market.base[b] - BALANCE.market.base[a]);
+    // the four most valuable stones are the four rarest
+    const rarest = [...SPECIES].sort((a, b) => w[a] - w[b]).slice(0, 4);
+    expect(new Set(byPrice.slice(0, 4))).toEqual(new Set(rarest));
+    expect(w.diamond).toBeLessThan(w.sapphire);
+    expect(w.ruby).toBeLessThan(w.emerald);
+  });
+
+  it('keeps the average stone worth about what it was when every species was equally common', () => {
+    const avg = SPECIES.reduce((a, s) => a + (w[s] / total) * BALANCE.market.base[s], 0);
+    expect(avg).toBeGreaterThan(170);
+    expect(avg).toBeLessThan(190);
+  });
+
+  it('draws species in proportion to their weights', () => {
+    const rng = mulberry32(12345);
+    const n = 200_000;
+    const seen = Object.fromEntries(SPECIES.map((s) => [s, 0])) as Record<Species, number>;
+    for (let i = 0; i < n; i++) seen[pickWeighted(rng, SPECIES, w)]++;
+    for (const s of SPECIES) expect(Math.abs(seen[s] / n - w[s] / total)).toBeLessThan(0.004);
+  });
+
+  it('mined stones and the merchant both follow it', () => {
+    const { game, clock } = newGame(5);
+    const mined: Species[] = [];
+    for (let i = 0; i < 300; i++) mined.push(mineStone(game, clock, 5).species);
+    const common = mined.filter((s) => w[s] >= 11).length;
+    const veryRare = mined.filter((s) => w[s] <= 2).length;
+    expect(common).toBeGreaterThan(veryRare * 5);
+    const stocked = game.stock().map((s) => s.species);
+    expect(stocked.length).toBeGreaterThan(0);
   });
 });

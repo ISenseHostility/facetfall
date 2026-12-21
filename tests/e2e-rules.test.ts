@@ -6,7 +6,7 @@ import { loadSave, MemoryStorage, SAVE_KEY } from '../src/core/save';
 import { gemPixelUnder, newGame, pixelOfPatch, seedFor } from './helpers';
 
 describe('one stone, one score: the worked example', () => {
-  it('63 taps -> 90/A, gem hit -> 85/A, two red facets -> 77/B, two regressions -> 71/B, ruby sells for 362 once', () => {
+  it('63 taps -> 90/A, gem hit -> 85/A, two red facets -> 77/B, two regressions -> 71/B, ruby sells for 1245 once', () => {
     const seed = seedFor('ruby');
     const { game, clock, storage } = newGame(seed);
     game.mineTap(clock.now()); // first press starts the 10 s attempt (and expires as Extract unlocks)
@@ -74,21 +74,21 @@ describe('one stone, one score: the worked example', () => {
     expect(bd).toEqual({ ceiling: 90, byStage: { smash: 5, cut: 8, polish: 6 }, final: 71, grade: 'B' });
 
     // One price everywhere.
-    expect(game.quote(done).sell).toBe(362);
-    expect(sellPrice('ruby', 71)).toBe(362);
+    expect(game.quote(done).sell).toBe(1245);
+    expect(sellPrice('ruby', 71)).toBe(1245);
 
     // Sell exactly once.
     const coins = game.state.coins;
     const r1 = game.sell(id);
     const r2 = game.sell(id);
-    expect(r1.ok && r1.coins).toBe(362);
+    expect(r1.ok && r1.coins).toBe(1245);
     expect(r2.ok).toBe(false);
-    expect(game.state.coins).toBe(coins + 362);
+    expect(game.state.coins).toBe(coins + 1245);
     expect(game.state.ledger.filter((l) => l.stoneId === id && l.kind === 'sell')).toHaveLength(1);
 
     // Reload: same everything.
     const again = newGame(1, storage, clock).game;
-    expect(again.state.coins).toBe(coins + 362);
+    expect(again.state.coins).toBe(coins + 1245);
     expect(again.stone(id)!.owner).toBe('merchant');
     expect(again.score(again.stone(id)!)).toBe(71);
   });

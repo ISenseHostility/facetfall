@@ -61,28 +61,34 @@ the first time; *≡ → Show tips again* brings the tips back.
 
 **Grades:** S 95–100, A 85–94, B 70–84, C 55–69, D 40–54, F 0–39.
 
-**Species:** 12, each equally likely from the wall. The cut does not change the price.
+**Species:** 12. Rarer stones come out of the wall less often, and the merchant stocks
+them less often too. Base prices follow rough real per-carat prices (agate about $2,
+diamond about $5,500), compressed so cheap stones still pay: price ∝ real price^0.6.
+They are scaled so that the average stone, counting rarity, is worth about 180, the
+same as when every species was equally common. Rarity and prices are in `balance.ts`.
 
-| Species | Rough crystal | Base price |
-|---|---|---|
-| Agate | sliced nodule with bands (flat base, domed top) | 60 |
-| Turquoise | lumpy nugget with dark veins | 90 |
-| Amethyst | crystal point | 100 |
-| Lapis lazuli | blocky chunk with gold flecks | 110 |
-| Garnet | round, many-faced ball | 120 |
-| Topaz | leaning prism with a chisel point | 140 |
-| Aquamarine | slanted prism with flat ends | 160 |
-| Emerald | upright prism column | 180 |
-| Opal | smooth bean with flashes of colour | 220 |
-| Sapphire | lying hexagonal barrel | 260 |
-| Ruby | flat trigonal tablet | 320 |
-| Diamond | octahedron | 400 |
+| Species | Rough crystal | Rarity (chance per stone) | Base price |
+|---|---|---|---|
+| Agate | sliced nodule with bands (flat base, domed top) | common (16%) | 15 |
+| Lapis lazuli | blocky chunk with gold flecks | common (12%) | 20 |
+| Turquoise | lumpy nugget with dark veins | common (12%) | 35 |
+| Amethyst | crystal point | common (15%) | 55 |
+| Garnet | round, many-faced ball | uncommon (11%) | 75 |
+| Topaz | leaning prism with a chisel point | uncommon (9%) | 125 |
+| Opal | smooth bean with flashes of colour | scarce (6%) | 180 |
+| Aquamarine | slanted prism with flat ends | scarce (7%) | 250 |
+| Sapphire | lying hexagonal barrel | rare (4%) | 700 |
+| Emerald | upright prism column | rare (4%) | 850 |
+| Ruby | flat trigonal tablet | very rare (2%) | 1100 |
+| Diamond | octahedron | very rare (2%) | 1600 |
+
+The cut does not change the price.
 
 **Prices:** `sell = round(base × (0.25 + 1.75 × (score/100)²))` and
 `buy = ceil(sell × 1.20)`. Market, Collection and Polish all use this one function.
 
 Worked example: 63 live taps give 90/A. One gem hit gives 85/A. Two red facets
-give 77/B. Two backward grit changes give 71/B. That ruby sells for 362.
+give 77/B. Two backward grit changes give 71/B. That ruby sells for 1,245.
 
 ## Balance settings
 
@@ -92,6 +98,7 @@ Every tunable number is in [`src/core/balance.ts`](src/core/balance.ts):
 - `smash`: gem-hit penalty, number of shell patches, minimum patch size
 - `cut`: red penalty, sweep time, number of steps, green width, result and rotation timing
 - `polish`: travel per pass, regression step, rubbing filters (jitter, jump, speed limits)
+- `rarity`: how often each species is mined or stocked (weights out of 100)
 - `market`: starting coins, base prices, price curve, buy markup, merchant stock size and score range
 - `collection`: page size and capacity
 
@@ -148,7 +155,7 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
 
 ```sh
 npm run typecheck  # strict TypeScript
-npm test           # Vitest: rules, saves, assets (76 tests)
+npm test           # Vitest: rules, saves, assets (80 tests)
 npm run build && npm run e2e   # browser play-through
 ```
 
@@ -162,7 +169,9 @@ npm run build && npm run e2e   # browser play-through
 - **Polish:** stationary rubbing gives nothing; grit skipping is blocked; repeated regressions;
   save recovery; completion; a perfect run keeps the ceiling.
 - **Market:** pricing; insufficient funds; buy then sell; double trades.
-- **Full example:** 63 taps → 90/A → 85/A → 77/B → 71/B → ruby sells for 362, with one wallet credit.
+- **Rarity:** species are drawn in proportion to their weights; the four dearest stones are the four
+  rarest; the rarity-weighted average price stays near 180.
+- **Full example:** 63 taps → 90/A → 85/A → 77/B → 71/B → ruby sells for 1,245, with one wallet credit.
 - **Assets:** masks equal the PNG alpha (atlas cells included); clean facets carve exactly the shipped
   outline of every cut; every rough holds every cut; the wall has no geode or gem colours.
 

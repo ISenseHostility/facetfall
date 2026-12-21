@@ -2,7 +2,7 @@ import { BALANCE } from '../../core/balance';
 import type { Stone } from '../../core/types';
 import type { App, Layout, View } from '../app';
 import { stoneIcon } from '../art';
-import { clear, h } from '../dom';
+import { clear, fmt, h } from '../dom';
 import { play } from '../sound';
 import { button, coin, gradeClass, label, panel } from '../widgets';
 import { idTag, originText, shapeName, speciesName } from './names';
@@ -126,11 +126,11 @@ export class MarketView implements View {
       s.owner === 'player' && s.disposition === 'pending'
         ? [`${shapeName(s.cut.shape)} · `, idTag(s.id), ' · fresh from polishing']
         : [`${shapeName(s.cut.shape)} · `, idTag(s.id), ` · ${originText(s)}`];
-    const btn = button(buying ? `Buy ${price}` : `Sell ${price}`, { kind: buying ? 'gold' : 'dark', cls: 'trade-btn' });
+    const btn = button(buying ? `Buy ${fmt(price)}` : `Sell ${fmt(price)}`, { kind: buying ? 'gold' : 'dark', cls: 'trade-btn' });
     if (buying) {
       if (g.state.coins < price) {
         btn.disabled = true;
-        btn.title = `Need ${price - g.state.coins} more coins`;
+        btn.title = `Need ${fmt(price - g.state.coins)} more coins`;
       } else if (g.capacityLeft() <= 0) {
         btn.disabled = true;
         btn.title = 'Collection full';
@@ -140,7 +140,7 @@ export class MarketView implements View {
       if (btn.disabled || !this.app.tradeReady()) return;
       btn.disabled = true;
       // the receipt is recorded first: the trade re-renders the list synchronously
-      this.ghosts.set(s.id, { stone: structuredClone(s), text: buying ? `✓ Bought ${price}` : `✓ Sold ${price}` });
+      this.ghosts.set(s.id, { stone: structuredClone(s), text: buying ? `✓ Bought ${fmt(price)}` : `✓ Sold ${fmt(price)}` });
       const r = buying ? g.buy(s.id) : g.sell(s.id);
       if (!r.ok) this.ghosts.delete(s.id);
       this.lastKey = '';
@@ -148,7 +148,7 @@ export class MarketView implements View {
       if (r.ok) {
         this.app.markTrade();
         play('coin');
-        this.app.toast(buying ? `Bought ${speciesName(s.species, true)} ${s.id} for ${price}.` : `Sold ${speciesName(s.species, true)} ${s.id} for ${price}.`, 'good');
+        this.app.toast(buying ? `Bought ${speciesName(s.species, true)} ${s.id} for ${fmt(price)}.` : `Sold ${speciesName(s.species, true)} ${s.id} for ${fmt(price)}.`, 'good');
       } else {
         play('blocked');
         this.app.toast(r.message, 'bad');

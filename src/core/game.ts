@@ -1,6 +1,6 @@
 import { BALANCE } from './balance';
 import { MiningWindow } from './mining';
-import { mulberryStep, pick } from './rng';
+import { mulberryStep, pick, pickWeighted } from './rng';
 import { breakdownOf, ceilingFromTaps, gradeOf, scoreOf } from './score';
 import { buildShell, classify, gemMask, SHELL_VARIANTS, type StrikeTarget } from './shell';
 import { facetOutcome, finishedMask, greenZone, SHAPE_INFO } from './cut';
@@ -228,7 +228,7 @@ export class Game {
     // The window is cleared before anything else so no tap can earn a second stone.
     this.mining.clear();
     const { id, serial } = this.newId('FF');
-    const species: Species = pick(() => this.random(), SPECIES);
+    const species: Species = pickWeighted(() => this.random(), SPECIES, BALANCE.rarity);
     const stone: Stone = {
       id,
       serial,
@@ -451,7 +451,7 @@ export class Game {
     let have = this.stock().length;
     while (have < stockMin + 2) {
       const { id, serial } = this.newId('MK');
-      const species = pick(() => this.random(), SPECIES);
+      const species = pickWeighted(() => this.random(), SPECIES, BALANCE.rarity);
       const shape = pick(() => this.random(), SHAPES);
       const score = merchantScoreMin + Math.floor(this.random() * (merchantScoreMax - merchantScoreMin + 1));
       const n = SHAPE_INFO[shape].facets;

@@ -48,11 +48,28 @@ export const BALANCE = {
     /** Cloth radius for visual coverage, native px. */
     brushRadius: 2.6,
   },
+  /**
+   * How often each species comes out of the wall and into the merchant's stock
+   * (relative weights, out of 100). Common 55, uncommon 20, scarce 13, rare 8, very rare 4.
+   */
+  rarity: {
+    agate: 16, amethyst: 15, turquoise: 12, lapis: 12,
+    garnet: 11, topaz: 9,
+    aquamarine: 7, opal: 6,
+    sapphire: 4, emerald: 4,
+    ruby: 2, diamond: 2,
+  },
   market: {
     startCoins: 500,
+    /**
+     * Sale price at a 100 score is twice this. Follows rough real per-carat prices
+     * (agate ~$2 … diamond ~$5,500), compressed (price ∝ real^0.6) so cheap stones still
+     * pay, and scaled so the average stone, weighted by rarity, is worth what it was
+     * when all species were equally common (≈180).
+     */
     base: {
-      agate: 60, turquoise: 90, amethyst: 100, lapis: 110, garnet: 120, topaz: 140,
-      aquamarine: 160, emerald: 180, opal: 220, sapphire: 260, ruby: 320, diamond: 400,
+      agate: 15, lapis: 20, turquoise: 35, amethyst: 55, garnet: 75, topaz: 125,
+      opal: 180, aquamarine: 250, sapphire: 700, emerald: 850, ruby: 1100, diamond: 1600,
     },
     sellFloor: 0.25,
     sellCurve: 1.75,

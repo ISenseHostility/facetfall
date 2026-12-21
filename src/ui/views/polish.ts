@@ -6,7 +6,7 @@ import type { Stone } from '../../core/types';
 import type { App, Layout, View } from '../app';
 import { assetUrl, ctx2d } from '../assets';
 import { blit, renderPolish, stoneIcon } from '../art';
-import { clear, h, setText } from '../dom';
+import { clear, fmt, h, setText } from '../dom';
 import { play } from '../sound';
 import { Bar, button, coin, gradeClass, label, panel, ScoreLine } from '../widgets';
 import { idTag, shapeName, speciesName } from './names';
@@ -420,7 +420,7 @@ export class PolishView implements View {
     const q = g.quote(s);
     const row = (name: string, v: string, cls = '') => h('div', { class: `bd-row ${cls}` }, h('span', null, name), h('span', { class: 'num' }, v));
     const keepBtn = button('Keep', { kind: 'gold' });
-    const sellBtn = button(`Sell ${q.sell}`, {});
+    const sellBtn = button(`Sell ${fmt(q.sell)}`, {});
     const full = g.capacityLeft() <= 0;
     keepBtn.disabled = full;
     const act = (fn: () => void) => () => {
@@ -448,7 +448,7 @@ export class PolishView implements View {
         const r = g.sell(s.id);
         if (r.ok) {
           play('coin');
-          this.app.toast(`Sold for ${r.coins} coins.`, 'good');
+          this.app.toast(`Sold for ${fmt(r.coins)} coins.`, 'good');
         } else this.app.toast(r.message, 'bad');
       }),
     );

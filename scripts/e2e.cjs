@@ -112,9 +112,11 @@ const stoneOf = async (page, id) => (await S(page)).stones[id];
 const scoreOf = (stone) => Math.max(0, Math.min(stone.maxScore, stone.maxScore - stone.damage.reduce((a, d) => a + d.amount, 0)));
 const gradeOf = (s) => (s >= 95 ? 'S' : s >= 85 ? 'A' : s >= 70 ? 'B' : s >= 55 ? 'C' : s >= 40 ? 'D' : 'F');
 const BASE_COINS = {
-  agate: 60, turquoise: 90, amethyst: 100, lapis: 110, garnet: 120, topaz: 140,
-  aquamarine: 160, emerald: 180, opal: 220, sapphire: 260, ruby: 320, diamond: 400,
+  agate: 15, lapis: 20, turquoise: 35, amethyst: 55, garnet: 75, topaz: 125,
+  opal: 180, aquamarine: 250, sapphire: 700, emerald: 850, ruby: 1100, diamond: 1600,
 };
+/** Coin amounts as the UI shows them (thousands separator). */
+const coinText = (n) => Math.round(n).toLocaleString('en-US');
 const SPECIES_NAME = /ruby|sapphire|emerald|amethyst|diamond|topaz|garnet|aquamarine|opal|turquoise|agate|lapis/i;
 const CUT_COUNT = 15;
 const sellPrice = (sp, score) => Math.round(BASE_COINS[sp] * (0.25 + 1.75 * (score / 100) ** 2));
@@ -746,7 +748,7 @@ async function marketChecks(page, input, { label, mobile }) {
     const btn = rows.nth(i).locator('.trade-btn');
     const txt = await btn.textContent();
     const dis = await btn.isDisabled();
-    if (!txt.includes(String(buy)) || dis !== buy > st.coins || g.stage !== 'finished') ok = false;
+    if (!txt.includes(coinText(buy)) || dis !== buy > st.coins || g.stage !== 'finished') ok = false;
   }
   check(ok, 'every offer shows the exact buy price; unaffordable ones are disabled');
   // monotone prices per species
@@ -785,7 +787,7 @@ async function marketChecks(page, input, { label, mobile }) {
     await row.scrollIntoViewIfNeeded();
     await sleep(100);
     const sp = sellPrice(g.species, scoreOf(g));
-    check((await row.locator('.trade-btn').textContent()).includes(String(sp)), `sell quote ${sp} shown`);
+    check((await row.locator('.trade-btn').textContent()).includes(coinText(sp)), `sell quote ${sp} shown`);
     const b2 = await row.locator('.trade-btn').boundingBox();
     await input.tap(b2.x + b2.width / 2, b2.y + b2.height / 2);
     await input.tap(b2.x + b2.width / 2, b2.y + b2.height / 2);
@@ -876,13 +878,13 @@ async function desktopRun(browser) {
   // the same price everywhere, one credit
   section = 'desktop sale';
   const finishSell = await page.locator('.finish-panel button', { hasText: 'Sell' }).textContent();
-  check(finishSell.includes('362'), `finish panel offers ${finishSell.trim()}`);
-  check((await page.locator('.finish-panel').textContent()).includes('Value') && (await page.locator('.finish-panel .bd-row.total').last().textContent()).includes('362'), 'finish card value 362');
+  check(finishSell.includes(coinText(1245)), `finish panel offers ${finishSell.trim()}`);
+  check((await page.locator('.finish-panel').textContent()).includes('Value') && (await page.locator('.finish-panel .bd-row.total').last().textContent()).includes(coinText(1245)), 'finish card value 1245');
   await go(page, input, 'market', false);
   await tapLocator(page, input, page.locator('.chip').nth(1));
   await sleep(100);
   const mrow = page.locator(`.rows .row[data-id="${id}"]`);
-  check((await mrow.count()) === 1 && (await mrow.locator('.trade-btn').textContent()).includes('362'), 'market sell tab quotes the pending ruby at 362');
+  check((await mrow.count()) === 1 && (await mrow.locator('.trade-btn').textContent()).includes(coinText(1245)), 'market sell tab quotes the pending ruby at 1245');
   await go(page, input, 'polish', false);
   const coins0 = (await S(page)).coins;
   const sb = await page.locator('.finish-panel button', { hasText: 'Sell' }).boundingBox();
@@ -890,13 +892,13 @@ async function desktopRun(browser) {
   await input.tap(sb.x + sb.width / 2, sb.y + sb.height / 2);
   await sleep(250);
   let st = await S(page);
-  check(st.coins === coins0 + 362, `ruby sold for exactly 362 once (${coins0} → ${st.coins})`);
+  check(st.coins === coins0 + 1245, `ruby sold for exactly 1245 once (${coins0} → ${st.coins})`);
   check(st.ledger.filter((l) => l.stoneId === id).length === 1, 'exactly one wallet credit');
   check(!st.stones[id] || st.stones[id].owner === 'merchant', 'sold gem passed to the merchant');
   await page.reload();
   await page.waitForFunction(() => !!window.facetfall);
   st = await S(page);
-  check(st.coins === coins0 + 362, 'credit survives reload');
+  check(st.coins === coins0 + 1245, 'credit survives reload');
 
   await marketChecks(page, input, { label, mobile: false });
   // buy one to keep, and look at it in the collection
@@ -917,7 +919,7 @@ async function desktopRun(browser) {
   const bought = (await S(page)).stones[pickId];
   check(!!bought && bought.owner === 'player' && bought.disposition === 'kept', 'a bought gem is kept in the collection');
   const det = await page.locator('.detail-panel').textContent();
-  check(/bought/i.test(det) && det.includes(String(sellPrice(bought.species, scoreOf(bought)))), 'collection detail marks it as bought and quotes the market price');
+  check(/bought/i.test(det) && det.includes(coinText(sellPrice(bought.species, scoreOf(bought)))), 'collection detail marks it as bought and quotes the market price');
   await shot(page, `${label}-collection`);
   for (const v of ['mine', 'smash', 'cut', 'polish']) {
     await go(page, input, v, false);
@@ -1012,14 +1014,14 @@ async function mobileRun(browser) {
   await sleep(150);
   const detail = await page.locator('.detail-panel').textContent();
   const sp = sellPrice(st.stones[id].species, score);
-  check(detail.includes(String(sp)) && detail.includes(String(st.stones[id].maxScore)), `collection detail shows value ${sp} and mining potential`);
+  check(detail.includes(coinText(sp)) && detail.includes(String(st.stones[id].maxScore)), `collection detail shows value ${sp} and mining potential`);
   check(/mined/i.test(detail), 'collection marks the origin');
   await shot(page, `${label}-collection`);
   await go(page, input, 'market', true);
   await tapLocator(page, input, page.locator('.chip').nth(1));
   await sleep(100);
   const row = page.locator(`.rows .row[data-id="${id}"]`);
-  check((await row.locator('.trade-btn').textContent()).includes(String(sp)), 'market quotes the same price as the collection');
+  check((await row.locator('.trade-btn').textContent()).includes(coinText(sp)), 'market quotes the same price as the collection');
   await shot(page, `${label}-market-sell`);
   await marketChecks(page, input, { label, mobile: true });
   for (const v of ['mine', 'smash', 'cut', 'polish']) {

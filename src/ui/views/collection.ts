@@ -2,7 +2,7 @@ import { BALANCE } from '../../core/balance';
 import type { Stone } from '../../core/types';
 import type { App, Layout, View } from '../app';
 import { stoneIcon } from '../art';
-import { clear, h } from '../dom';
+import { clear, fmt, h } from '../dom';
 import { play } from '../sound';
 import { button, coin, gradeClass, label, panel } from '../widgets';
 import { idTag, originText, shapeName, speciesName } from './names';
@@ -124,7 +124,7 @@ export class CollectionView implements View {
     const q = g.quote(s);
     const bd = g.breakdown(s);
     const row = (k: string, v: Node | string, cls = '') => h('div', { class: `kv ${cls}` }, h('span', { class: 'k' }, k), h('span', { class: 'v' }, v));
-    const sellBtn = button(`Sell ${q.sell}`, {});
+    const sellBtn = button(`Sell ${fmt(q.sell)}`, {});
     sellBtn.addEventListener('click', () => {
       if (sellBtn.disabled || !this.app.tradeReady()) return;
       sellBtn.disabled = true;
@@ -136,7 +136,7 @@ export class CollectionView implements View {
         this.lastKey = '';
         this.render();
         play('coin');
-        this.app.toast(`Sold ${speciesName(s.species, true)} ${s.id} for ${r.coins}.`, 'good');
+        this.app.toast(`Sold ${speciesName(s.species, true)} ${s.id} for ${fmt(r.coins)}.`, 'good');
       } else this.app.toast(r.message, 'bad');
     });
     const mined = s.origin === 'mined';

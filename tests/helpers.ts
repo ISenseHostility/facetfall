@@ -68,7 +68,7 @@ export function openShell(game: Game, stone: Stone): void {
 
 /** Find a seed whose first extracted stone is the given species. */
 export function seedFor(species: string): number {
-  for (let seed = 1; seed < 500; seed++) {
+  for (let seed = 1; seed < 5000; seed++) {
     const { game, clock } = newGame(seed);
     const s = mineStone(game, clock, 10);
     if (s.species === species) return seed;

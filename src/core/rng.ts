@@ -42,3 +42,15 @@ export function pick<T>(rng: Rng, items: readonly T[]): T {
   const i = Math.min(items.length - 1, Math.floor(rng() * items.length));
   return items[i] as T;
 }
+
+/** Pick with one draw, each item as likely as its weight. */
+export function pickWeighted<T extends string>(rng: Rng, items: readonly T[], weights: Readonly<Record<T, number>>): T {
+  let total = 0;
+  for (const it of items) total += weights[it];
+  let r = rng() * total;
+  for (const it of items) {
+    r -= weights[it];
+    if (r < 0) return it;
+  }
+  return items[items.length - 1] as T;
+}
