@@ -1,5 +1,5 @@
 import { BALANCE } from '../../core/balance';
-import { edgeDistance, isGreen, rotationFor, SHAPE_INFO, type Zone } from '../../core/cut';
+import { edgeDistance, facetGrade, facetPenalty, rotationFor, SHAPE_INFO, stepGrade, type FacetGrade, type Zone } from '../../core/cut';
 import { HoldController } from '../../core/hold';
 import { SHAPES, type FacetResult, type Shape, type Stone } from '../../core/types';
 import { GEM_CENTER } from '../../generated/masks';
@@ -9,9 +9,13 @@ import { blit, renderPolish, renderWorkpiece, shapePreview } from '../art';
 import { clear, h, setText } from '../dom';
 import { play } from '../sound';
 import { button, panel, ScoreLine } from '../widgets';
-import { idTag, speciesName } from './names';
+import { facetSummary, idTag, speciesName } from './names';
 
 type Anim = { phase: 'result' | 'rotate'; t0: number; from: number; to: number; finished: boolean } | null;
+
+/** Facet pip symbols: shape as well as colour tells them apart. */
+const PIP: Record<FacetGrade, string> = { perfect: '✓', okay: '≈', rough: '✕' };
+const PIP_CLASS: Record<FacetGrade, string> = { perfect: 'good', okay: 'okay', rough: 'bad' };
 
 export class CutView implements View {
   readonly id = 'cut' as const;
@@ -65,7 +69,7 @@ export class CutView implements View {
       'div',
       { class: 'tip-card outlined' },
       h('strong', null, 'Press and hold'),
-      h('span', null, 'The marker sweeps while you hold. Let go on green to cut a clean facet. Red costs 4.'),
+      h('span', null, `The marker sweeps while you hold. Let go on green for a perfect facet. Orange costs ${BALANCE.cut.okayPenalty}, red costs ${BALANCE.cut.redPenalty}.`),
     );
     this.workWrap = h('div', { class: 'work-wrap' }, this.work, this.guide, this.tip);
     this.bar = h('canvas', { class: 'cut-bar' });
@@ -259,13 +263,14 @@ export class CutView implements View {
     this.lastFacet = r.facet;
     this.resultZone = zone;
     this.flashT0 = now;
-    play(r.facet.green ? 'green' : 'red');
+    const grade = facetGrade(r.facet);
+    play(grade === 'perfect' ? 'green' : grade === 'okay' ? 'okay' : 'red');
     const box = this.work.getBoundingClientRect();
     this.app.pop(
-      r.facet.green ? '✓ Clean facet' : `✕ Rough facet −${BALANCE.cut.redPenalty}`,
+      grade === 'perfect' ? '✓ Perfect facet' : `${PIP[grade]} ${grade === 'okay' ? 'Okay' : 'Rough'} facet −${facetPenalty(grade)}`,
       box.left + box.width / 2,
       box.top + box.height * 0.2,
-      r.facet.green ? 'good' : 'bad',
+      grade === 'perfect' ? 'good' : grade === 'okay' ? 'okay' : 'bad',
     );
     const shape = r.stone.cut.shape!;
     const n = r.stone.cut.facets.length;
@@ -332,8 +337,9 @@ export class CutView implements View {
       clear(this.facetPips);
       for (let i = 0; i < n; i++) {
         const f = s.cut.facets[i];
-        const cls = f ? (f.green ? 'pip good' : 'pip bad') : i === s.cut.facets.length ? 'pip current' : 'pip';
-        this.facetPips.appendChild(h('span', { class: cls, title: f ? (f.green ? 'clean' : 'rough') : '' }, f ? (f.green ? '✓' : '✕') : ''));
+        const fg = f ? facetGrade(f) : null;
+        const cls = fg ? `pip ${PIP_CLASS[fg]}` : i === s.cut.facets.length ? 'pip current' : 'pip';
+        this.facetPips.appendChild(h('span', { class: cls, title: fg ?? '' }, fg ? PIP[fg] : ''));
       }
       clear(this.shapeText);
       this.shapeText.append(`${speciesName(s.species, true)} · ${shape ? `${SHAPE_INFO[shape].label}${locked ? ' (locked)' : ''}` : 'no shape yet'} · `, idTag(s.id));
@@ -375,12 +381,14 @@ export class CutView implements View {
       if (this.pickerShown !== null && this.pickerShown !== !locked) queueMicrotask(() => this.app.relayout());
       this.pickerShown = !locked;
       this.scoreLine.set(g.score(s), s.maxScore);
-      const reds = s.cut.facets.filter((f) => !f.green).length;
+      const tally = { perfect: 0, okay: 0, rough: 0 };
+      for (const f of s.cut.facets) tally[facetGrade(f)]++;
+      const lost = tally.okay * BALANCE.cut.okayPenalty + tally.rough * BALANCE.cut.redPenalty;
       setText(
         this.lastText,
         s.cut.facets.length === 0
-          ? 'Green keeps every point. Each red facet costs 4.'
-          : `${s.cut.facets.length - reds} clean · ${reds} rough${reds ? ` (−${reds * BALANCE.cut.redPenalty})` : ''}`,
+          ? `Green is perfect. Orange costs ${BALANCE.cut.okayPenalty}, red costs ${BALANCE.cut.redPenalty}.`
+          : `${facetSummary(s.cut.facets)}${lost ? ` (−${lost})` : ''}`,
       );
       // completion panel
       this.done.hidden = !finished;
@@ -390,7 +398,7 @@ export class CutView implements View {
         const more = g.queue('cut').length;
         this.done.append(
           h('div', { class: 'label' }, 'Cut complete'),
-          h('p', null, `${SHAPE_INFO[shape!].label} ${speciesName(s.species, true).toLowerCase()} with ${s.cut.facets.length - reds} clean and ${reds} rough facets. It is dull until polished.`),
+          h('p', null, `${SHAPE_INFO[shape!].label} ${speciesName(s.species, true).toLowerCase()} with ${tally.perfect} perfect, ${tally.okay} okay and ${tally.rough} rough facets. It is dull until polished.`),
           h(
             'div',
             { class: 'btn-row' },
@@ -474,7 +482,7 @@ export class CutView implements View {
         h: this.wH,
         ox: this.ox,
         oy: this.oy,
-        flash: this.lastFacet && ft > 0 ? { edge: this.lastFacet.edge, green: this.lastFacet.green, t: ft } : null,
+        flash: this.lastFacet && ft > 0 ? { edge: this.lastFacet.edge, grade: facetGrade(this.lastFacet), t: ft } : null,
       });
       ctx.putImageData(data, 0, 0);
     }
@@ -486,14 +494,26 @@ export class CutView implements View {
     const steps = BALANCE.cut.steps;
     ctx.clearRect(0, 0, this.bar.width, this.bar.height);
     const zone = this.anim && this.resultZone ? this.resultZone : s.cut.shape && s.stage !== 'cut' ? this.app.game.zoneFor(s) : null;
-    const red = img('ui_seg_red');
-    const green = img('ui_seg_green');
+    const tiles: Record<FacetGrade, HTMLImageElement> = {
+      rough: img('ui_seg_red'),
+      okay: img('ui_seg_orange'),
+      perfect: img('ui_seg_green'),
+    };
     const cw = this.cellW;
     for (let k = 0; k < steps; k++) {
-      const tile = zone && isGreen(k, zone) ? green : red;
+      const grade = zone ? stepGrade(k, zone) : 'rough';
+      const tile = tiles[grade];
       const x = 2 + k * cw;
       ctx.drawImage(tile, 0, 0, cw - 1, 10, x, 4, cw - 1, 10);
       ctx.drawImage(tile, 7, 0, 1, 10, x + cw - 1, 4, 1, 10);
+      // a cue that does not rely on colour: solid underline under green, dotted under orange
+      if (grade === 'perfect') {
+        ctx.fillStyle = '#c6ffcc';
+        ctx.fillRect(x, 15, cw, 2);
+      } else if (grade === 'okay') {
+        ctx.fillStyle = '#ffd29a';
+        for (let px = x; px < x + cw; px++) if (px % 2 === 0) ctx.fillRect(px, 15, 1, 2);
+      }
     }
     let step: number | null = this.hold.stepNow(now);
     if (step === null && this.anim && this.lastFacet) step = this.lastFacet.step;

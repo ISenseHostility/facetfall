@@ -86,33 +86,48 @@ export function markerStep(elapsedMs: number): number {
   return Math.max(0, Math.min(steps - 1, Math.floor(pos * steps)));
 }
 
+/** Steps start..perfectStart-1 are orange (okay), perfectStart..end green (perfect). */
 export interface Zone {
   start: number;
+  perfectStart: number;
   end: number;
 }
 
-/** Green interval for facet number `facetNo` (0-based) of a stone. Never includes step 0. */
-export function greenZone(seed: number, facetNo: number): Zone {
-  const { steps, greenSteps, greenMinStart } = BALANCE.cut;
-  const span = steps - greenSteps - greenMinStart + 1;
-  const start = greenMinStart + Math.floor(hashUnit(seed, facetNo, 0xc07) * span);
-  return { start, end: start + greenSteps - 1 };
+export type FacetGrade = 'perfect' | 'okay' | 'rough';
+
+/** Scoring zone for facet number `facetNo` (0-based) of a stone. Never includes step 0. */
+export function facetZone(seed: number, facetNo: number): Zone {
+  const { steps, zoneSteps, okaySteps, zoneMinStart } = BALANCE.cut;
+  const span = steps - zoneSteps - zoneMinStart + 1;
+  const start = zoneMinStart + Math.floor(hashUnit(seed, facetNo, 0xc07) * span);
+  return { start, perfectStart: start + okaySteps, end: start + zoneSteps - 1 };
 }
 
-export function isGreen(step: number, zone: Zone): boolean {
-  return step >= zone.start && step <= zone.end;
+export function stepGrade(step: number, zone: Zone): FacetGrade {
+  if (step < zone.start || step > zone.end) return 'rough';
+  return step < zone.perfectStart ? 'okay' : 'perfect';
+}
+
+export function facetGrade(f: FacetResult): FacetGrade {
+  return !f.green ? 'rough' : f.okay ? 'okay' : 'perfect';
+}
+
+/** Points a facet of this grade costs. */
+export function facetPenalty(grade: FacetGrade): number {
+  return grade === 'rough' ? BALANCE.cut.redPenalty : grade === 'okay' ? BALANCE.cut.okayPenalty : 0;
 }
 
 export function facetOutcome(edge: number, step: number, zone: Zone): FacetResult {
-  if (isGreen(step, zone)) {
-    return { edge, step, zoneStart: zone.start, zoneEnd: zone.end, green: true, tilt: 0, depth: 0 };
+  const grade = stepGrade(step, zone);
+  if (grade !== 'rough') {
+    return { edge, step, zoneStart: zone.start, zoneEnd: zone.end, green: true, okay: grade === 'okay', tilt: 0, depth: 0 };
   }
   const before = step < zone.start;
   const miss = before ? zone.start - step : step - zone.end;
   const m = Math.min(10, miss);
   const tilt = ((before ? -1 : 1) * (4 + m * 0.6) * Math.PI) / 180;
   const depth = 0.6 + m * 0.08;
-  return { edge, step, zoneStart: zone.start, zoneEnd: zone.end, green: false, tilt, depth };
+  return { edge, step, zoneStart: zone.start, zoneEnd: zone.end, green: false, okay: false, tilt, depth };
 }
 
 /** A straight line. Material is kept where (q - c) . n <= d (+ jag along a rough red edge). */

@@ -22,13 +22,17 @@ export const BALANCE = {
   },
   cut: {
     redPenalty: 4,
+    /** An orange (okay) facet costs this; a green (perfect) one costs nothing. */
+    okayPenalty: 2,
     /** One-way sweep time and number of visual (and scoring) steps. */
     sweepMs: 1200,
     steps: 30,
-    /** About 20% of the bar. */
-    greenSteps: 6,
-    /** Earliest green step: an instant release (step 0) is always red. */
-    greenMinStart: 3,
+    /** The scoring zone, about 20% of the bar: orange (okay) first, then green (perfect). */
+    zoneSteps: 6,
+    /** How many of the zone's first steps are orange. */
+    okaySteps: 3,
+    /** Earliest zone step: an instant release (step 0) is always red. */
+    zoneMinStart: 3,
     resultMs: 700,
     rotateMs: 450,
   },

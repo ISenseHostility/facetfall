@@ -38,7 +38,10 @@ export interface FacetResult {
   step: number;
   zoneStart: number;
   zoneEnd: number;
+  /** Inside the zone (orange or green): the facet is cut true, with no flaw. */
   green: boolean;
+  /** Orange: an okay facet. Saves from before orange existed lack it (= perfect). */
+  okay?: boolean;
   /** For a red facet: angular error (radians) and extra depth (workpiece px). */
   tilt: number;
   depth: number;

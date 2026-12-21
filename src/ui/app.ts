@@ -285,7 +285,7 @@ export class App {
   }
 
   /** Floating feedback text at a client position (e.g. "✕ Gem hit −5"). */
-  pop(text: string, clientX: number, clientY: number, kind: 'good' | 'bad' | 'info' | 'rare' = 'info'): void {
+  pop(text: string, clientX: number, clientY: number, kind: 'good' | 'bad' | 'info' | 'rare' | 'okay' = 'info'): void {
     const r = this.stage.getBoundingClientRect();
     const el = h('div', { class: `pop pop-${kind} outlined` }, text);
     el.style.top = `${Math.round(clientY - r.top)}px`;

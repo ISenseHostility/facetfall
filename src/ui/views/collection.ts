@@ -5,7 +5,7 @@ import { stoneIcon } from '../art';
 import { clear, fmt, h } from '../dom';
 import { play } from '../sound';
 import { button, coin, gradeClass, label, panel } from '../widgets';
-import { idTag, originText, shapeName, speciesName } from './names';
+import { facetSummary, idTag, originText, shapeName, speciesName } from './names';
 
 export class CollectionView implements View {
   readonly id = 'collection' as const;
@@ -154,7 +154,7 @@ export class CollectionView implements View {
         row('Score', h('span', null, h('b', { class: 'num' }, `${q.score}`), ` / ${s.maxScore} `, h('span', { class: gradeClass(q.grade) }, q.grade))),
         row('Mining potential', mined && s.miningTaps !== null ? `${s.miningTaps} live taps → ${s.maxScore}` : 'Unknown (bought)'),
         mined ? row('Losses', losses || 'none', losses ? 'bad' : '') : null,
-        row('Facets', `${s.cut.facets.filter((f) => f.green).length} clean of ${s.cut.facets.length}`),
+        row('Facets', facetSummary(s.cut.facets)),
         h('div', { class: 'detail-foot' }, coin(q.sell, 'big'), sellBtn),
       ),
     );

@@ -3,7 +3,7 @@
  * the rotating workpiece, the polishing surface and flawed gem icons. Every
  * function draws native art pixels; CSS scales them by whole numbers.
  */
-import { applyFlaws, cutsOf, cutSide, cutSlack, finishedMask, finishedShapeMask, flawCut, targetCut, type Cut } from '../core/cut';
+import { applyFlaws, cutsOf, cutSide, cutSlack, finishedMask, finishedShapeMask, flawCut, targetCut, type Cut, type FacetGrade } from '../core/cut';
 import { decodeCoverage } from '../core/polish';
 import { buildShell } from '../core/shell';
 import type { Shape, Species, Stone } from '../core/types';
@@ -132,7 +132,7 @@ export interface WorkpieceOpts {
   ox: number;
   oy: number;
   /** 0..1 flash on the newest facet (green or red). */
-  flash?: { edge: number; green: boolean; t: number } | null;
+  flash?: { edge: number; grade: FacetGrade; t: number } | null;
 }
 
 export function renderWorkpiece(o: WorkpieceOpts): ImageData {
@@ -190,7 +190,7 @@ export function renderWorkpiece(o: WorkpieceOpts): ImageData {
         }
         c = pal[tone]!;
         if (o.flash && o.flash.t > 0 && cut.edge === o.flash.edge)
-          c = mix(c, o.flash.green ? [126, 224, 138] : [255, 80, 90], 0.7 * o.flash.t);
+          c = mix(c, o.flash.grade === 'perfect' ? [126, 224, 138] : o.flash.grade === 'okay' ? [255, 168, 64] : [255, 80, 90], 0.7 * o.flash.t);
       }
       if (next && cutSlack(next, lx, ly) < 0) {
         // material the next cut will remove: hatched highlight

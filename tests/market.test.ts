@@ -12,7 +12,7 @@ function finishGem(game: Game, clock: FakeClock, taps: number, reds = 0): string
   game.chooseShape(stone.id, 'hexagon');
   for (let i = 0; i < 6; i++) {
     const z = game.zoneFor(game.stone(stone.id)!);
-    game.commitFacet(stone.id, i < reds ? 0 : z.start);
+    game.commitFacet(stone.id, i < reds ? 0 : z.perfectStart);
   }
   for (let pad = 0; pad < 3; pad++) {
     if (pad > 0) game.selectPad(stone.id, pad);

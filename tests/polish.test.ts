@@ -19,7 +19,7 @@ function cutStone(seed = 13, taps = 70) {
   const stone = mineStone(env.game, env.clock, taps);
   openShell(env.game, stone);
   env.game.chooseShape(stone.id, 'octagon');
-  for (let i = 0; i < 8; i++) env.game.commitFacet(stone.id, env.game.zoneFor(env.game.stone(stone.id)!).start);
+  for (let i = 0; i < 8; i++) env.game.commitFacet(stone.id, env.game.zoneFor(env.game.stone(stone.id)!).perfectStart);
   return { ...env, id: stone.id };
 }
 

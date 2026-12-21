@@ -43,7 +43,7 @@ function validStone(s: unknown): s is Stone {
     return false;
   if (!isObj(s.cut) || !Array.isArray(s.cut.facets)) return false;
   if (!(s.cut.shape === null || (SHAPES as readonly string[]).includes(s.cut.shape as string))) return false;
-  if (!s.cut.facets.every((f) => isObj(f) && isNum(f.edge) && isNum(f.step) && typeof f.green === 'boolean'))
+  if (!s.cut.facets.every((f) => isObj(f) && isNum(f.edge) && isNum(f.step) && typeof f.green === 'boolean' && (f.okay === undefined || typeof f.okay === 'boolean')))
     return false;
   const p = s.polish;
   if (!isObj(p) || !isNum(p.pad) || !isNum(p.passes) || !isNum(p.progress) || !isNum(p.regressions)) return false;

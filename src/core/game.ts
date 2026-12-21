@@ -3,7 +3,7 @@ import { MiningWindow } from './mining';
 import { mulberryStep, pick, pickWeighted } from './rng';
 import { breakdownOf, ceilingFromTaps, gradeOf, scoreOf } from './score';
 import { buildShell, classify, gemMask, SHELL_VARIANTS, type StrikeTarget } from './shell';
-import { facetOutcome, finishedMask, greenZone, SHAPE_INFO } from './cut';
+import { facetGrade, facetOutcome, facetPenalty, facetZone, finishedMask, SHAPE_INFO } from './cut';
 import { canRub, decodeCoverage, encodeCoverage, isComplete, newPolish, padOutcome, stampCoverage, type PadOutcome, type Pt } from './polish';
 import { buyPrice, sellPrice } from './market';
 import { freshSave, loadSave, SAVE_KEY, writeSave, type StorageLike } from './save';
@@ -300,7 +300,7 @@ export class Game {
   }
 
   zoneFor(stone: Stone) {
-    return greenZone(stone.seed, stone.cut.facets.length);
+    return facetZone(stone.seed, stone.cut.facets.length);
   }
 
   commitFacet(id: string, step: number): FacetCommit {
@@ -314,9 +314,11 @@ export class Game {
     const i = stone.cut.facets.length;
     if (i >= n) return { ok: false, reason: 'done', message: 'Every facet is cut.' };
     const s = Math.max(0, Math.min(BALANCE.cut.steps - 1, Math.floor(step)));
-    const facet = facetOutcome(i, s, greenZone(stone.seed, i));
+    const facet = facetOutcome(i, s, facetZone(stone.seed, i));
     stone.cut.facets.push(facet);
-    if (!facet.green) this.addDamage(stone, 'cut', BALANCE.cut.redPenalty, `Rough facet −${BALANCE.cut.redPenalty}`);
+    const grade = facetGrade(facet);
+    const cost = facetPenalty(grade);
+    if (cost > 0) this.addDamage(stone, 'cut', cost, `${grade === 'rough' ? 'Rough' : 'Okay'} facet −${cost}`);
     stone.stage = stone.cut.facets.length >= n ? 'cut' : 'cutting';
     if (stone.stage === 'cut') this.state.active.polish = this.state.active.polish ?? stone.id;
     this.commit();
@@ -461,6 +463,7 @@ export class Game {
         zoneStart: -1,
         zoneEnd: -1,
         green: true,
+        okay: false,
         tilt: 0,
         depth: 0,
       }));

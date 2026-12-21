@@ -6,6 +6,7 @@
   --gold: #f2c14e;
   --good: #7ee08a;
   --bad: #ff8a90;
+  --okay: #ffa850;
   --label: 'Silkscreen', monospace;
   --body: 'Pixelify Sans', system-ui, sans-serif;
   --outline: 2px 0 var(--dark), -2px 0 var(--dark), 0 2px var(--dark), 0 -2px var(--dark), 2px 2px var(--dark),
@@ -569,6 +570,10 @@ h2 {
   color: var(--bad);
 }
 
+.pop-okay {
+  color: var(--okay);
+}
+
 .pop-info {
   color: var(--gold);
 }
@@ -1018,6 +1023,11 @@ h2 {
 .facet-pips .pip.good {
   background: #2f8a3c;
   color: #c6ffcc;
+}
+
+.facet-pips .pip.okay {
+  background: #a8561a;
+  color: #ffe6c4;
 }
 
 .facet-pips .pip.bad {

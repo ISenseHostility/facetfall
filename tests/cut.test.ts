@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/core/balance';
-import { edgeAngle, edgeDistance, facetOutcome, finishedMask, greenZone, isGreen, markerStep, SHAPE_INFO } from '../src/core/cut';
+import { edgeAngle, edgeDistance, facetGrade, facetOutcome, facetZone, finishedMask, markerStep, SHAPE_INFO, stepGrade } from '../src/core/cut';
+import { loadSave, SAVE_KEY } from '../src/core/save';
 import { HoldController } from '../src/core/hold';
 import { SHAPES } from '../src/core/types';
 import { mineStone, newGame, openShell } from './helpers';
@@ -28,26 +29,29 @@ describe('marker sweep', () => {
     }
   });
 
-  it('green interval is 6 steps (20%), varies per facet and never includes an instant release', () => {
+  it('the zone is 6 steps (20%): 3 orange then 3 green; it varies per facet and never includes an instant release', () => {
     const starts = new Set<number>();
     for (let seed = 0; seed < 200; seed++)
       for (let f = 0; f < 8; f++) {
-        const z = greenZone(seed, f);
+        const z = facetZone(seed, f);
         expect(z.end - z.start + 1).toBe(6);
+        expect(z.perfectStart - z.start).toBe(3);
         expect(z.start).toBeGreaterThanOrEqual(3);
         expect(z.end).toBeLessThanOrEqual(29);
-        expect(isGreen(markerStep(0), z)).toBe(false);
+        expect(stepGrade(markerStep(0), z)).toBe('rough');
         starts.add(z.start);
       }
     expect(starts.size).toBeGreaterThan(15);
   });
 
-  it('green endpoints are inclusive and the step beside them is red', () => {
-    const z = { start: 10, end: 15 };
-    expect(isGreen(9, z)).toBe(false);
-    expect(isGreen(10, z)).toBe(true);
-    expect(isGreen(15, z)).toBe(true);
-    expect(isGreen(16, z)).toBe(false);
+  it('zone endpoints are inclusive: red, orange (first half), green (second half), red', () => {
+    const z = { start: 10, perfectStart: 13, end: 15 };
+    expect(stepGrade(9, z)).toBe('rough');
+    expect(stepGrade(10, z)).toBe('okay');
+    expect(stepGrade(12, z)).toBe('okay');
+    expect(stepGrade(13, z)).toBe('perfect');
+    expect(stepGrade(15, z)).toBe('perfect');
+    expect(stepGrade(16, z)).toBe('rough');
   });
 });
 
@@ -60,7 +64,7 @@ describe('cutting a gem', () => {
       for (let i = 0; i < n; i++) {
         const s = game.stone(id)!;
         const z = game.zoneFor(s);
-        const r = game.commitFacet(id, z.start);
+        const r = game.commitFacet(id, z.perfectStart);
         expect(r.ok).toBe(true);
         expect(r.ok && r.finished).toBe(i === n - 1);
       }
@@ -93,8 +97,42 @@ describe('cutting a gem', () => {
     expect(diff).toBeGreaterThan(4);
   });
 
+  it('orange is an okay facet: it costs 2 and cuts true, with no flaw', () => {
+    const { game, id } = roughStone();
+    game.chooseShape(id, 'octagon');
+    let z = game.zoneFor(game.stone(id)!);
+    const okay = game.commitFacet(id, z.start);
+    expect(okay.ok && facetGrade(okay.facet)).toBe('okay');
+    expect(game.score(game.stone(id)!)).toBe(98);
+    z = game.zoneFor(game.stone(id)!);
+    const okay2 = game.commitFacet(id, z.perfectStart - 1);
+    expect(okay2.ok && facetGrade(okay2.facet)).toBe('okay');
+    z = game.zoneFor(game.stone(id)!);
+    const perfect = game.commitFacet(id, z.perfectStart);
+    expect(perfect.ok && facetGrade(perfect.facet)).toBe('perfect');
+    expect(game.score(game.stone(id)!)).toBe(96);
+    const notes = game.stone(id)!.damage.map((d) => d.note);
+    expect(notes).toEqual(['Okay facet −2', 'Okay facet −2']);
+    const facets = game.stone(id)!.cut.facets;
+    expect(Array.from(finishedMask('octagon', facets))).toEqual(Array.from(finishedMask('octagon', [])));
+  });
+
+  it('saves from before orange facets still load, and their clean facets count as perfect', () => {
+    const { game, id, storage } = roughStone();
+    game.chooseShape(id, 'square');
+    const z = game.zoneFor(game.stone(id)!);
+    game.commitFacet(id, z.perfectStart);
+    const raw = JSON.parse(storage.getItem(SAVE_KEY)!);
+    for (const f of raw.stones[id].cut.facets) delete f.okay;
+    storage.setItem(SAVE_KEY, JSON.stringify(raw));
+    const r = loadSave(storage, 1);
+    const f = r.data.stones[id]!.cut.facets[0]!;
+    expect(f.okay).toBeUndefined();
+    expect(facetGrade(f)).toBe('perfect');
+  });
+
   it('every facet of every cut can leave a visible red flaw', () => {
-    const zone = { start: 12, end: 17 };
+    const zone = { start: 12, perfectStart: 15, end: 17 };
     for (const shape of SHAPES) {
       const clean = finishedMask(shape, []);
       for (let edge = 0; edge < SHAPE_INFO[shape].facets; edge++)

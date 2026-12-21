@@ -118,7 +118,7 @@ describe('mine wall shows unbroken rock only', () => {
 
   it('every asset the game references exists', () => {
     const needed = ['geode_sealed.png', 'geode16.png', 'pick.png', 'hammer.png', 'pedestal.png', 'felt.png', 'cloth.png'];
-    needed.push('gems_icon.png', 'gems_work.png');
+    needed.push('gems_icon.png', 'gems_work.png', 'ui_seg_red.png', 'ui_seg_orange.png', 'ui_seg_green.png');
     for (const sp of SPECIES) needed.push(`rough_${sp}.png`);
     for (const n of needed) expect(existsSync(resolve(dir, n))).toBe(true);
   });

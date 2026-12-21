@@ -5,7 +5,7 @@ const STATIC = [
   'bg_mine', 'bg_smash', 'bg_cut', 'bg_polish', 'bg_market', 'bg_collection',
   'bgm_mine', 'bgm_smash', 'bgm_cut', 'bgm_polish', 'bgm_market', 'bgm_collection',
   'ui_panel', 'ui_slot', 'ui_slot_sel', 'ui_slot_empty', 'ui_btn_gold', 'ui_btn_dark', 'ui_btn_off', 'ui_tab',
-  'ui_bar', 'ui_fill_gold', 'ui_fill_green', 'ui_fill_violet', 'ui_seg_red', 'ui_seg_green', 'ui_marker',
+  'ui_bar', 'ui_fill_gold', 'ui_fill_green', 'ui_fill_violet', 'ui_seg_red', 'ui_seg_orange', 'ui_seg_green', 'ui_marker',
   'ui_hdr', 'ui_hdr_m', 'ui_nav_m',
   'i_pick', 'i_hammer', 'i_cut', 'i_sparkle', 'i_coin', 'i_chest', 'coin8',
   'pick', 'hammer', 'cloth', 'felt', 'pedestal', 'geode16', 'geode_sealed',

@@ -481,6 +481,7 @@ async function cut(page, input, id, { label, shape, plan, mobile }) {
   check((await page.locator('.facet-pips > *').count()) === n, 'one pip per facet');
   const score0 = scoreOf(s);
   let reds = 0;
+  let okays = 0;
   for (let i = 0; i < n; i++) {
     s = await stoneOf(page, id);
     const zone = await page.evaluate((id) => window.facetfall.game.zoneFor(window.facetfall.game.state.stones[id]), id);
@@ -490,7 +491,8 @@ async function cut(page, input, id, { label, shape, plan, mobile }) {
     // The release lands a step or two later (input latency), still inside the 6-step zone.
     const waitStep = (target) =>
       page.waitForFunction((t) => (window.facetfall.probe.cutStep() ?? -1) >= t, target, { polling: 'raf', timeout: 5000 });
-    const green = zone.start + 1;
+    // aim at the first green (perfect) step: the release lands on it or a step later
+    const green = zone.perfectStart;
     if (kind === 'instant') {
       await input.hold(hb.x, hb.y, 0);
     } else if (kind === 'early') {
@@ -540,6 +542,11 @@ async function cut(page, input, id, { label, shape, plan, mobile }) {
       check((await stoneOf(page, id)).cut.facets.length === i, 'a second finger lifting commits nothing');
       await waitStep(green);
       await input.touchEvent('touchEnd', []);
+    } else if (kind === 'okay') {
+      // release as soon as orange starts: lands in the orange (okay) half
+      await input.down(hb.x, hb.y);
+      await waitStep(zone.start);
+      await input.up();
     } else {
       await input.down(hb.x, hb.y);
       await waitStep(green);
@@ -554,16 +561,20 @@ async function cut(page, input, id, { label, shape, plan, mobile }) {
     s = await stoneOf(page, id);
     check(s.cut.facets.length === i + 1, `facet ${i + 1}: exactly one facet per release (${s.cut.facets.length})`);
     const f = s.cut.facets[i];
-    const want = kind === 'instant' || kind === 'early' ? false : true;
-    const inZone = f.step >= zone.start && f.step <= zone.end;
-    check(f.green === inZone, `facet ${i + 1}: scored on the drawn step ${f.step} (zone ${zone.start}-${zone.end}) → ${f.green ? 'green' : 'red'}`);
-    check(f.green === want, `facet ${i + 1} (${kind}) came out ${want ? 'green' : 'red'}`);
-    if (!f.green) reds++;
+    const want = kind === 'instant' || kind === 'early' ? 'rough' : kind === 'okay' ? 'okay' : 'perfect';
+    const drawn = f.step < zone.start || f.step > zone.end ? 'rough' : f.step < zone.perfectStart ? 'okay' : 'perfect';
+    const got = !f.green ? 'rough' : f.okay ? 'okay' : 'perfect';
+    check(got === drawn, `facet ${i + 1}: scored on the drawn step ${f.step} (orange ${zone.start}-${zone.perfectStart - 1}, green ${zone.perfectStart}-${zone.end}) → ${got}`);
+    check(got === want, `facet ${i + 1} (${kind}) came out ${want}`);
+    const pip = page.locator('.facet-pips .pip').nth(i);
+    check((await pip.textContent()) === { perfect: '✓', okay: '≈', rough: '✕' }[got], `facet ${i + 1} pip shows ${got}`);
+    if (got === 'rough') reds++;
+    if (got === 'okay') okays++;
     if (i === 0 && mobile === false) await shot(page, `${label}-cut-mid`);
   }
   s = await stoneOf(page, id);
   check(s.stage === 'cut' && s.cut.facets.length === n, `finished after exactly ${n} releases`);
-  check(scoreOf(s) === score0 - 4 * reds, `${reds} red facets cost ${4 * reds} (${score0} → ${scoreOf(s)})`);
+  check(scoreOf(s) === score0 - 4 * reds - 2 * okays, `${reds} red facets cost ${4 * reds}, ${okays} orange cost ${2 * okays} (${score0} → ${scoreOf(s)})`);
   // more presses do nothing
   hb = await holdButton(page).catch(() => null);
   if (hb && (await page.locator('.hold-btn').isVisible())) {
@@ -1005,7 +1016,7 @@ async function mobileRun(browser) {
   const id = await mine(page, input, { taps: 45, mobile: true, label });
   await tapLocator(page, input, page.locator('.reward button', { hasText: 'Smash' }));
   await smash(page, input, id, { mobile: true, label, gemHits: 1, retapSame: true });
-  await cut(page, input, id, { label, shape: 'pear', mobile: true, plan: ['green', 'two-finger', 'off-button', 'leave-then-green'] });
+  await cut(page, input, id, { label, shape: 'pear', mobile: true, plan: ['green', 'two-finger', 'off-button', 'leave-then-green', 'okay'] });
   const score = await polish(page, input, id, { label, regressions: 0 });
   section = 'mobile keep';
   await page.waitForSelector('.finish-panel:not([hidden])');

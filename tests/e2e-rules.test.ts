@@ -42,7 +42,7 @@ describe('one stone, one score: the worked example', () => {
     game.chooseShape(id, 'octagon');
     for (let i = 0; i < 8; i++) {
       const z = game.zoneFor(game.stone(id)!);
-      game.commitFacet(id, i === 2 || i === 5 ? 0 : z.start + 2);
+      game.commitFacet(id, i === 2 || i === 5 ? 0 : z.perfectStart);
     }
     expect(game.score(game.stone(id)!)).toBe(77);
     expect(gradeOf(77)).toBe('B');

@@ -209,6 +209,17 @@ def geometry_ts():
 CUTS = G.build_cuts()
 
 
+def seg(c4):
+    """One 8x10 cut-bar segment, drawn like ui4.seg (highlight, body, two shade rows, dark gap)."""
+    a = np.zeros((10, 8, 4), np.uint8)
+    def fill(x0, y0, x1, y1, c):
+        a[y0:y1, x0:x1, :3] = hx(c)
+        a[y0:y1, x0:x1, 3] = 255
+    fill(0, 0, 7, 10, c4[1]); fill(0, 0, 7, 1, c4[0]); fill(0, 8, 7, 10, c4[2]); fill(0, 9, 7, 10, c4[3])
+    fill(7, 0, 8, 10, '#07050c')
+    return a
+
+
 def main():
     for n in COPY:
         shutil.copyfile(os.path.join(SRC, n), os.path.join(DST, n))
@@ -219,6 +230,8 @@ def main():
     # 2) Sealed stones: the list icon (items.py geode, chip=False -> no crystal window) and
     #    rounder shells for the pedestal, so each species' rough has room for its own outline
     out['geode_sealed'] = geode(32, 4, chip=False)
+    # cut bar: orange (okay) segment between the handoff's red and green
+    out['ui_seg_orange'] = seg(['#ffd29a', '#f0902c', '#a8561a', '#5e2c0c'])
     shells = [X.shell_geode(sd) for sd in SHELL_SEEDS]
     for i, sh in enumerate(shells): out[f'shell_{i}'] = sh
     shell_ok = None
