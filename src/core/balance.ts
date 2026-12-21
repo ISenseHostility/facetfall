@@ -59,6 +59,8 @@ export const BALANCE = {
     sapphire: 4, emerald: 4,
     ruby: 2, diamond: 2,
   },
+  /** Species that get a "Very rare" tag when their shell opens. */
+  veryRare: ['ruby', 'diamond'],
   market: {
     startCoins: 500,
     /**

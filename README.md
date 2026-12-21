@@ -53,7 +53,7 @@ the first time; *≡ → Show tips again* brings the tips back.
 | View | What you do | Input |
 |---|---|---|
 | **Mine** | Tap the rock wall as fast as you can. Only presses from the last 10 seconds count, and 70 live taps fill the meter. **Extract** unlocks 10 s after your first press and turns the live count into one sealed stone. | One press = one tap (mouse button, finger or pen). Holding, dragging and presses off the rock add nothing. |
-| **Smash** | Tap a piece of shell to knock that whole patch off. Hitting gem that is already exposed costs **−5**. Tapping empty space does nothing. The species shows once the shell starts to open. Each species has its own rough crystal shape, so you can tell them apart without relying on colour. | Tap / click |
+| **Smash** | Tap a piece of shell to knock that whole patch off. Hitting gem that is already exposed costs **−5**. Tapping empty space does nothing. The species shows once the shell starts to open. Each species has its own rough crystal shape, so you can tell them apart without relying on colour. Rubies and diamonds get a gold **Very rare** tag when they are revealed. | Tap / click |
 | **Cut** | Pick one of 15 cuts (the number of facets is in brackets): round brilliant (12), oval (12), princess (4), cushion (12), radiant (8), emerald cut (8), asscher (8), baguette (4), pear (10), heart (10), cabochon (10), marquise (8), square (4), hexagon (6) or octagon (8). The cut locks on the first facet. Press and hold: the marker sweeps along the bar. Release on green for a clean facet; release on red and the facet is rough (**−4**). There are no retries. | Hold the button, or hold Space or Enter. You may slide off the button before letting go. |
 | **Polish** | Rub back and forth or in circles over the gem. Each pass needs about six gem widths of real movement. When a pass is done, pick the next finer pad yourself: 400 Coarse → 1000 Medium → 3000 Fine. Going back to a coarser pad resets all polish to dull and costs **−2, −4, −6…** for the 1st, 2nd, 3rd backward switch. | Press and drag on the gem |
 | **Market** | Buy finished gems from the merchant or sell your own. Every offer shows species, shape, score, grade and the exact price. | Tap |
@@ -99,6 +99,7 @@ Every tunable number is in [`src/core/balance.ts`](src/core/balance.ts):
 - `cut`: red penalty, sweep time, number of steps, green width, result and rotation timing
 - `polish`: travel per pass, regression step, rubbing filters (jitter, jump, speed limits)
 - `rarity`: how often each species is mined or stocked (weights out of 100)
+- `veryRare`: species tagged *Very rare* when their shell opens
 - `market`: starting coins, base prices, price curve, buy markup, merchant stock size and score range
 - `collection`: page size and capacity
 
@@ -155,7 +156,7 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
 
 ```sh
 npm run typecheck  # strict TypeScript
-npm test           # Vitest: rules, saves, assets (80 tests)
+npm test           # Vitest: rules, saves, assets (81 tests)
 npm run build && npm run e2e   # browser play-through
 ```
 
@@ -170,7 +171,7 @@ npm run build && npm run e2e   # browser play-through
   save recovery; completion; a perfect run keeps the ceiling.
 - **Market:** pricing; insufficient funds; buy then sell; double trades.
 - **Rarity:** species are drawn in proportion to their weights; the four dearest stones are the four
-  rarest; the rarity-weighted average price stays near 180.
+  rarest and are the ones tagged *Very rare*; the rarity-weighted average price stays near 180.
 - **Full example:** 63 taps → 90/A → 85/A → 77/B → 71/B → ruby sells for 1,245, with one wallet credit.
 - **Assets:** masks equal the PNG alpha (atlas cells included); clean facets carve exactly the shipped
   outline of every cut; every rough holds every cut; the wall has no geode or gem colours.

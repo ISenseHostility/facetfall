@@ -1,5 +1,5 @@
 /** Tiny synthesized sound effects (no audio files). */
-type Kind = 'pick' | 'rock' | 'gemhit' | 'green' | 'red' | 'pass' | 'done' | 'coin' | 'blocked' | 'reset' | 'extract';
+type Kind = 'pick' | 'rock' | 'gemhit' | 'green' | 'red' | 'pass' | 'done' | 'coin' | 'blocked' | 'reset' | 'extract' | 'rare';
 
 let ac: AudioContext | null = null;
 let enabled = true;
@@ -91,6 +91,9 @@ export function play(kind: Kind): void {
       break;
     case 'reset':
       tone(520, 0.25, 'sawtooth', 0.05, 130);
+      break;
+    case 'rare':
+      [1047, 1319, 1568, 2093, 2637].forEach((f, i) => tone(f, 0.12, 'triangle', 0.06, undefined, 0.12 + i * 0.06));
       break;
     case 'extract':
       tone(392, 0.08, 'triangle', 0.09);

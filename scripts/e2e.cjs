@@ -344,6 +344,13 @@ async function smash(page, input, id, { mobile, label, gemHits, retapSame }) {
   check(scoreOf(after) === score0, 'rock tap costs nothing');
   cls = await classifyAll(page, id);
   check((await page.locator('.stone-name').textContent()).match(SPECIES_NAME), 'species revealed once the shell opens');
+  {
+    const sp = (await stoneOf(page, id)).species;
+    const veryRare = sp === 'ruby' || sp === 'diamond';
+    const tag = page.locator('.smash-side .rare-tag');
+    check((await tag.isVisible()) === veryRare, `"Very rare" tag ${veryRare ? 'shown' : 'hidden'} for ${sp}`);
+    if (veryRare) check(/very rare/i.test(await tag.textContent()), 'tag reads Very rare');
+  }
   if (retapSame) {
     // the pixel just exposed under the strike, if it is gem, must now hurt
     const c = await page.evaluate(({ id, x, y }) => window.facetfall.probe.classify(id, x, y), { id, x: t.x, y: t.y });

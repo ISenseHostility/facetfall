@@ -573,6 +573,11 @@ h2 {
   color: var(--gold);
 }
 
+.pop-rare {
+  color: var(--gold);
+  font-size: 20px;
+}
+
 @keyframes rise {
   0% {
     transform: translate(-50%, -100%);
@@ -904,6 +909,31 @@ h2 {
 
 .stone-name {
   font-size: 24px;
+}
+
+.name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.rare-tag {
+  display: inline-block;
+  padding: 0 6px;
+  border: 2px solid var(--gold);
+  background: rgba(242, 193, 78, 0.14);
+  color: var(--gold);
+  font-family: var(--label);
+  font-size: 14px;
+  line-height: 20px;
+  text-transform: uppercase;
+  text-shadow: none;
+  white-space: nowrap;
+}
+
+.rare-tag[hidden] {
+  display: none;
 }
 
 .stone-sub {

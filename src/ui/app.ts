@@ -285,12 +285,15 @@ export class App {
   }
 
   /** Floating feedback text at a client position (e.g. "✕ Gem hit −5"). */
-  pop(text: string, clientX: number, clientY: number, kind: 'good' | 'bad' | 'info' = 'info'): void {
+  pop(text: string, clientX: number, clientY: number, kind: 'good' | 'bad' | 'info' | 'rare' = 'info'): void {
     const r = this.stage.getBoundingClientRect();
     const el = h('div', { class: `pop pop-${kind} outlined` }, text);
-    el.style.left = `${Math.round(clientX - r.left)}px`;
     el.style.top = `${Math.round(clientY - r.top)}px`;
     this.stage.appendChild(el);
+    // centred on the tap, but kept fully on screen
+    const half = el.offsetWidth / 2;
+    const x = Math.max(half + 4, Math.min(r.width - half - 4, clientX - r.left));
+    el.style.left = `${Math.round(x)}px`;
     setTimeout(() => el.remove(), 1100);
   }
 

@@ -8,7 +8,7 @@ import { stoneIcon } from '../art';
 import { clear, h, setText } from '../dom';
 import { play } from '../sound';
 import { button, label, panel, ScoreLine } from '../widgets';
-import { idTag, speciesName } from './names';
+import { idTag, isVeryRare, speciesName } from './names';
 
 interface Chip {
   x: number;
@@ -34,7 +34,8 @@ export class SmashView implements View {
   private side: HTMLElement;
   private queueIcons = h('div', { class: 'queue-icons' });
   private queueText = h('span', { class: 'queue-text num' });
-  private stoneName = h('div', { class: 'stone-name' });
+  private stoneName = h('span', { class: 'stone-name' });
+  private rareTag = h('span', { class: 'rare-tag', hidden: true }, 'Very rare');
   private stoneSub = h('div', { class: 'stone-sub' });
   private scoreLine = new ScoreLine();
   private pips = h('div', { class: 'pips' });
@@ -80,7 +81,7 @@ export class SmashView implements View {
       this.queueIcons,
       h('div', { class: 'divider' }),
       label('On the pedestal'),
-      this.stoneName,
+      h('div', { class: 'name-row' }, this.stoneName, this.rareTag),
       this.stoneSub,
       this.scoreLine.el,
       this.sideRock,
@@ -171,14 +172,17 @@ export class SmashView implements View {
     if (r.target.kind === 'rock') {
       play('rock');
       this.burst(stone, r.target.patch, x, y, now);
-      if (wasSealed) this.app.pop(`It's ${speciesName(stone.species)}!`, e.clientX, e.clientY - 30, 'good');
+      if (wasSealed && isVeryRare(stone.species)) {
+        this.app.pop(`Very rare! It's ${speciesName(stone.species)}!`, e.clientX, e.clientY - 30, 'rare');
+        play('rare');
+      } else if (wasSealed) this.app.pop(`It's ${speciesName(stone.species)}!`, e.clientX, e.clientY - 30, 'good');
       if (r.finished) {
         // strike() already re-rendered without this stone; show it again
         this.revealed = stone.id;
         this.lastKey = '';
         this.render();
         play('done');
-        this.app.toast(`${speciesName(stone.species, true)} revealed. Ready to cut.`, 'good');
+        this.app.toast(`${isVeryRare(stone.species) ? 'Very rare! ' : ''}${speciesName(stone.species, true)} revealed. Ready to cut.`, 'good');
       }
     } else {
       play('gemhit');
@@ -280,6 +284,7 @@ export class SmashView implements View {
       setText(this.queueText, `${queue.length} left`);
       const known = g.speciesKnown(stone);
       setText(this.stoneName, known ? speciesName(stone.species, true) : 'Sealed stone');
+      this.rareTag.hidden = !(known && isVeryRare(stone.species));
       clear(this.stoneSub);
       this.stoneSub.append(idTag(stone.id), ` · ${known ? (stone.stage === 'rough' ? 'rough, ready to cut' : 'opening') : 'species unknown'}`);
       this.scoreLine.set(g.score(stone), stone.maxScore);

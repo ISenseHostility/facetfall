@@ -160,6 +160,13 @@ describe('rarity', () => {
     expect(w.ruby).toBeLessThan(w.emerald);
   });
 
+  it('tags exactly the rarest species as very rare', () => {
+    const min = Math.min(...SPECIES.map((s) => w[s]));
+    const rarest = SPECIES.filter((s) => w[s] === min);
+    expect([...BALANCE.veryRare].sort()).toEqual([...rarest].sort());
+    expect([...BALANCE.veryRare].sort()).toEqual(['diamond', 'ruby']);
+  });
+
   it('keeps the average stone worth about what it was when every species was equally common', () => {
     const avg = SPECIES.reduce((a, s) => a + (w[s] / total) * BALANCE.market.base[s], 0);
     expect(avg).toBeGreaterThan(170);

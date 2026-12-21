@@ -1,4 +1,5 @@
 import type { Shape, Species, Stone } from '../../core/types';
+import { BALANCE } from '../../core/balance';
 import { SHAPE_INFO } from '../../core/cut';
 import { h } from '../dom';
 
@@ -22,6 +23,11 @@ export function speciesName(s: Species, capital = false): string {
   if (capital) return NAMES[s];
   const n = NAMES[s].toLowerCase();
   return /^[aeiou]/.test(n) ? `an ${n}` : `a ${n}`;
+}
+
+/** Diamond and ruby: flagged when they are revealed. */
+export function isVeryRare(s: Species): boolean {
+  return (BALANCE.veryRare as readonly string[]).includes(s);
 }
 
 export function shapeName(s: Shape | null): string {
