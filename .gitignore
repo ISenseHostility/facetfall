@@ -1,0 +1,8 @@
+node_modules/
+dist/
+art-src/out/
+art-src/__pycache__/
+*.log
+.DS_Store
+test-results/
+e2e-shots

@@ -1,0 +1,24 @@
+import type { Shape, Species, Stone } from '../../core/types';
+import { SHAPE_INFO } from '../../core/cut';
+
+const NAMES: Record<Species, string> = { ruby: 'Ruby', sapphire: 'Sapphire', emerald: 'Emerald', amethyst: 'Amethyst' };
+
+/** "a ruby" / "an emerald", or "Ruby" when capitalised. */
+export function speciesName(s: Species, capital = false): string {
+  if (capital) return NAMES[s];
+  const n = NAMES[s].toLowerCase();
+  return /^[aeiou]/.test(n) ? `an ${n}` : `a ${n}`;
+}
+
+export function shapeName(s: Shape | null): string {
+  return s ? SHAPE_INFO[s].label : 'Uncut';
+}
+
+export function stoneTitle(stone: Stone): string {
+  return `${NAMES[stone.species]} · ${shapeName(stone.cut.shape)}`;
+}
+
+export function originText(stone: Stone): string {
+  if (stone.origin === 'mined') return stone.boughtFor ? `Mined by you · bought back for ${stone.boughtFor}` : 'Mined by you';
+  return stone.boughtFor ? `Bought from the merchant for ${stone.boughtFor}` : 'Merchant stock';
+}

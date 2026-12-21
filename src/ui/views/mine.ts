@@ -1,0 +1,325 @@
+import { BALANCE } from '../../core/balance';
+import { decodeMask, maskAt, toNative } from '../../core/masks';
+import { gradeOf } from '../../core/score';
+import { WALL_DESKTOP, WALL_MOBILE } from '../../generated/masks';
+import type { App, Layout, View } from '../app';
+import { ctx2d, img } from '../assets';
+import { stoneIcon } from '../art';
+import { clear, h, setText } from '../dom';
+import { play } from '../sound';
+import { Bar, button, gradeClass, label, panel } from '../widgets';
+
+interface Impact {
+  x: number;
+  y: number;
+  t0: number;
+  cracks: [number, number][];
+  dust: { x: number; y: number; vx: number; vy: number; c: string }[];
+}
+
+const DUST = ['#5e4c74', '#7a6178', '#a07e74', '#cfa577', '#3a2e55'];
+const PICK_TIP = { x: 26, y: 25 };
+
+export class MineView implements View {
+  readonly id = 'mine' as const;
+  readonly el: HTMLElement;
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private wallWrap: HTMLElement;
+  private tip: HTMLElement;
+  private reward: HTMLElement;
+  private live = h('span', { class: 'num big' }, '0');
+  private ceiling = h('span', { class: 'num big' }, '0');
+  private grade = h('span', { class: 'grade' }, 'F');
+  private meter = new Bar('violet', 'meter');
+  private timer = h('span', { class: 'timer' }, '');
+  private extractBtn: HTMLButtonElement;
+  private foundIcons = h('div', { class: 'found-icons' });
+  private foundText = h('div', { class: 'found-text' });
+  private depth = h('span', { class: 'num' }, '0 m');
+  private smashBtn: HTMLButtonElement;
+  private hint = h('p', { class: 'hint outlined' }, 'Tap the wall to dig. Tap fast: speed sets potential.');
+  private status: HTMLElement;
+  private found: HTMLElement;
+  private trayRow = h('div', { class: 'status-row tray-row' });
+  private meterLabel = label('');
+  private mobile = false;
+  private margin = 12;
+  private wallW = 152;
+  private wallH = 104;
+  private impacts: Impact[] = [];
+  private dirty = true;
+  private lastFoundKey = '';
+
+  constructor(private app: App) {
+    this.canvas = h('canvas', { class: 'wall-canvas', 'aria-label': 'Rock wall: tap to dig' });
+    this.ctx = ctx2d(this.canvas);
+    this.tip = h(
+      'div',
+      { class: 'tip-card outlined' },
+      h('strong', null, 'Tap the rock fast'),
+      h('span', null, `Only your last ${BALANCE.mining.windowMs / 1000} seconds of taps count. ${BALANCE.mining.fullMeterTaps} live taps fill the meter.`),
+    );
+    this.reward = h('div', { class: 'reward panel', hidden: true });
+    this.wallWrap = h('div', { class: 'wall-wrap' }, this.canvas, this.tip, this.reward);
+    this.extractBtn = button('Extract', { kind: 'gold', cls: 'extract', onClick: () => this.extract() });
+    this.smashBtn = button('Smash', { kind: 'gold', onClick: () => this.app.go('smash') });
+    this.status = panel(
+      'mine-status',
+      h(
+        'div',
+        { class: 'status-row' },
+        h('div', { class: 'stat' }, label('Live taps'), this.live),
+        h('div', { class: 'stat meter-wrap' }, this.meterLabel, this.meter.el),
+        h('div', { class: 'stat' }, label('Ceiling'), h('span', { class: 'ceiling-wrap' }, this.ceiling, this.grade)),
+      ),
+      h('div', { class: 'status-row' }, this.timer, this.extractBtn),
+    );
+    this.found = panel(
+      'found',
+      h('div', { class: 'found-head' }, label('Found'), h('span', { class: 'depth' }, label('Depth'), this.depth)),
+      this.foundIcons,
+      this.foundText,
+      this.smashBtn,
+    );
+    this.el = h('section', { class: 'view view-mine' }, h('div', { class: 'mine-left' }, this.wallWrap, this.status), this.found, this.hint);
+  }
+
+  mount(signal: AbortSignal): void {
+    this.canvas.addEventListener('pointerdown', (e) => this.onPress(e), { signal });
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+    this.reward.hidden = true;
+    this.dirty = true;
+  }
+
+  unmount(): void {
+    // Leaving Mine cancels an unclaimed attempt. Earned stones are already saved.
+    this.app.game.cancelMining();
+    this.impacts = [];
+  }
+
+  interrupt(): void {
+    this.app.game.cancelMining();
+  }
+
+  layout(l: Layout): void {
+    this.mobile = l.mobile;
+    const mask = l.mobile ? WALL_MOBILE : WALL_DESKTOP;
+    this.wallW = mask.w;
+    this.wallH = mask.h;
+    this.margin = l.mobile ? 0 : 4;
+    // Phone: the found tray joins the status panel and the hint sits on the
+    // wall, so the wall keeps the reference 4x scale on a 390x844 screen.
+    if (l.mobile) {
+      this.trayRow.append(this.foundIcons, this.foundText, this.smashBtn);
+      this.status.appendChild(this.trayRow);
+      this.wallWrap.appendChild(this.hint);
+      this.found.hidden = true;
+    } else {
+      this.found.append(this.foundIcons, this.foundText, this.smashBtn);
+      this.trayRow.remove();
+      this.el.appendChild(this.hint);
+      this.found.hidden = false;
+    }
+    this.lastFoundKey = '';
+    const secs = BALANCE.mining.windowMs / 1000;
+    setText(this.meterLabel, l.mobile ? `Last ${secs} s` : `Last ${secs} s · full at ${BALANCE.mining.fullMeterTaps}`);
+    const cw = this.wallW + this.margin * 2;
+    const ch = this.wallH + this.margin * 2;
+    this.canvas.width = cw;
+    this.canvas.height = ch;
+    this.ctx = ctx2d(this.canvas);
+    // whole-number scale that fits beside/above the panels
+    const availW = l.mobile ? l.stageW - 8 : l.stageW - 380;
+    const availH = l.mobile ? l.stageH - 200 : l.stageH - 200;
+    this.applyScale(Math.max(1, Math.min(l.mobile ? 6 : 8, Math.floor(Math.min(availW / cw, availH / ch)))));
+    this.dirty = true;
+  }
+
+  private scale = 4;
+
+  private applyScale(s: number): void {
+    this.scale = s;
+    this.canvas.style.width = `${this.canvas.width * s}px`;
+    this.canvas.style.height = `${this.canvas.height * s}px`;
+    this.el.style.setProperty('--wall-scale', String(s));
+  }
+
+  shrink(): boolean {
+    if (this.scale <= 1) return false;
+    this.applyScale(this.scale - 1);
+    return true;
+  }
+
+  private onPress(e: PointerEvent): void {
+    if (!e.isTrusted) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    if (!this.reward.hidden) return;
+    const p = toNative(e.clientX, e.clientY, this.canvas.getBoundingClientRect(), this.canvas.width, this.canvas.height);
+    if (!p) return;
+    const mask = decodeMask(this.mobile ? WALL_MOBILE : WALL_DESKTOP);
+    if (!maskAt(mask, p.x - this.margin, p.y - this.margin)) return; // off the rock: nothing
+    const t = e.timeStamp > 0 ? e.timeStamp : performance.now();
+    this.app.game.mineTap(t);
+    this.app.tips.mark('mine');
+    play('pick');
+    this.addImpact(p.x, p.y, performance.now());
+  }
+
+  private addImpact(x: number, y: number, now: number): void {
+    const cracks: [number, number][] = [[x, y], [x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]];
+    const n = 4 + Math.floor(Math.random() * 3);
+    for (let k = 0; k < n; k++) {
+      let a = (k / n) * Math.PI * 2 + Math.random() * 0.6;
+      let cx = x;
+      let cy = y;
+      const len = 2 + Math.floor(Math.random() * 3);
+      for (let j = 0; j < len; j++) {
+        a += (Math.random() - 0.5) * 0.8;
+        cx += Math.cos(a) * 1.3;
+        cy += Math.sin(a) * 1.3;
+        cracks.push([Math.round(cx), Math.round(cy)]);
+      }
+    }
+    const dust = this.app.reducedMotion
+      ? []
+      : Array.from({ length: 7 }, () => ({
+          x,
+          y,
+          vx: (Math.random() - 0.5) * 40,
+          vy: -15 - Math.random() * 30,
+          c: DUST[Math.floor(Math.random() * DUST.length)]!,
+        }));
+    this.impacts.push({ x, y, t0: now, cracks, dust });
+    if (this.impacts.length > 12) this.impacts.shift();
+    this.dirty = true;
+  }
+
+  private extract(): void {
+    const r = this.app.game.extract(performance.now());
+    if (!r.ok) {
+      this.app.toast(r.message, 'bad');
+      play('blocked');
+      return;
+    }
+    play('extract');
+    const s = r.stone;
+    clear(this.reward);
+    this.reward.append(
+      h('div', { class: 'reward-title label' }, '+1 Sealed stone'),
+      stoneIcon(s, 'sprite reward-icon'),
+      h('div', { class: 'reward-line' }, `${r.live} live taps → ceiling `, h('b', { class: 'num' }, String(s.maxScore)), ' ', h('span', { class: gradeClass(gradeOf(s.maxScore)) }, gradeOf(s.maxScore))),
+      h('div', { class: 'reward-id' }, `Stone ${s.id}`),
+      h(
+        'div',
+        { class: 'btn-row' },
+        button('Mine again', {
+          onClick: () => {
+            this.reward.hidden = true;
+          },
+        }),
+        button('Smash', { kind: 'gold', onClick: () => this.app.go('smash') }),
+      ),
+    );
+    this.reward.hidden = false;
+    this.impacts = [];
+    this.dirty = true;
+  }
+
+  render(): void {
+    const g = this.app.game;
+    const q = g.queue('smash');
+    const key = q.map((s) => s.id + s.stage).join(',');
+    if (key !== this.lastFoundKey) {
+      this.lastFoundKey = key;
+      clear(this.foundIcons);
+      for (const s of q.slice(0, this.mobile ? 3 : 6)) this.foundIcons.appendChild(stoneIcon(s, 'sprite icon-2x'));
+      if (!this.mobile && q.length > 6) this.foundIcons.appendChild(h('span', { class: 'more num' }, `+${q.length - 6}`));
+      if (q.length === 0 && !this.mobile) this.foundIcons.appendChild(h('span', { class: 'empty-note' }, 'Nothing yet'));
+    }
+    setText(
+      this.foundText,
+      this.mobile
+        ? q.length === 0
+          ? 'Found stones appear here.'
+          : `×${q.length} to smash`
+        : q.length === 0
+          ? 'Extract a stone to fill this tray.'
+          : `${q.length} sealed stone${q.length === 1 ? '' : 's'} to smash`,
+    );
+    this.smashBtn.disabled = q.length === 0;
+    setText(this.depth, `${g.depthMetres()} m`);
+    this.tip.hidden = this.app.tips.has('mine') || !this.reward.hidden;
+  }
+
+  frame(now: number): void {
+    const g = this.app.game;
+    const snap = g.mining.snapshot(now);
+    setText(this.live, String(snap.live));
+    setText(this.ceiling, String(snap.ceiling));
+    setText(this.grade, snap.grade);
+    this.grade.className = gradeClass(snap.grade);
+    this.meter.set(snap.meter);
+    const ready = snap.started && snap.msUntilReady === 0;
+    let timer: string;
+    if (!snap.started) timer = 'Tap the wall to start';
+    else if (!ready) timer = `Extract in ${(snap.msUntilReady! / 1000).toFixed(1)} s`;
+    else if (snap.live === 0) timer = 'No live taps: tap again';
+    else timer = 'Extract when ready';
+    setText(this.timer, timer);
+    const can = ready && snap.live > 0 && this.reward.hidden;
+    if (this.extractBtn.disabled === can) this.extractBtn.disabled = !can;
+    const hint = !this.reward.hidden
+      ? 'Stone saved. Mine again or take it to Smash.'
+      : snap.started
+        ? 'Keep tapping. Extract when your last 10 seconds look good.'
+        : 'Tap the wall to dig. Tap fast: speed sets potential.';
+    setText(this.hint, hint);
+    if (this.impacts.length || this.dirty) this.draw(now);
+  }
+
+  private draw(now: number): void {
+    const ctx = this.ctx;
+    const { width: w, height: hh } = this.canvas;
+    ctx.clearRect(0, 0, w, hh);
+    ctx.drawImage(img(this.mobile ? 'wallface_m' : 'wallface'), this.margin, this.margin);
+    const pick = img('pick');
+    this.impacts = this.impacts.filter((im) => now - im.t0 < 650);
+    for (const im of this.impacts) {
+      const age = now - im.t0;
+      // cracks fade out; the rock heals so the wall always reads as unbroken rock
+      ctx.globalAlpha = Math.max(0, 1 - age / 500);
+      ctx.fillStyle = '#07050c';
+      for (const [x, y] of im.cracks) ctx.fillRect(x, y, 1, 1);
+      ctx.globalAlpha = 1;
+      if (age < 120) {
+        ctx.fillStyle = '#fff6cc';
+        for (const [dx, dy] of [[0, 0], [-2, 0], [2, 0], [0, -2], [0, 2], [-1, 0], [1, 0], [0, -1], [0, 1]] as const)
+          ctx.fillRect(im.x + dx - 4, im.y + dy - 4, 1, 1);
+      }
+      const ts = age / 1000;
+      for (const d of im.dust) {
+        const x = Math.round(d.x + d.vx * ts);
+        const y = Math.round(d.y + d.vy * ts + 90 * ts * ts);
+        ctx.globalAlpha = Math.max(0, 1 - age / 600);
+        ctx.fillStyle = d.c;
+        ctx.fillRect(x, y, 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+    const last = this.impacts[this.impacts.length - 1];
+    if (last) {
+      const age = now - last.t0;
+      if (age < 320) {
+        const lift = this.app.reducedMotion ? 0 : Math.max(0, 1 - age / 60) * 4;
+        ctx.globalAlpha = age > 220 ? Math.max(0, 1 - (age - 220) / 100) : 1;
+        ctx.drawImage(pick, Math.round(last.x - PICK_TIP.x + lift), Math.round(last.y - PICK_TIP.y - lift));
+        ctx.globalAlpha = 1;
+      }
+    }
+    this.dirty = false;
+  }
+}
+
+export const MINE_FULL = BALANCE.mining.fullMeterTaps;

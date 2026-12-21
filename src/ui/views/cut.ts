@@ -1,0 +1,473 @@
+import { BALANCE } from '../../core/balance';
+import { isGreen, rotationFor, SHAPE_INFO, type Zone } from '../../core/cut';
+import { HoldController } from '../../core/hold';
+import { SHAPES, type FacetResult, type Shape, type Stone } from '../../core/types';
+import { GEM_CENTER } from '../../generated/masks';
+import type { App, Layout, View } from '../app';
+import { assetUrl, ctx2d, img } from '../assets';
+import { blit, renderPolish, renderWorkpiece, shapePreview } from '../art';
+import { clear, h, setText } from '../dom';
+import { play } from '../sound';
+import { button, panel, ScoreLine } from '../widgets';
+import { speciesName } from './names';
+
+type Anim = { phase: 'result' | 'rotate'; t0: number; from: number; to: number; finished: boolean } | null;
+
+export class CutView implements View {
+  readonly id = 'cut' as const;
+  readonly el: HTMLElement;
+  private work: HTMLCanvasElement;
+  private wctx: CanvasRenderingContext2D;
+  private workWrap: HTMLElement;
+  private guide: HTMLElement;
+  private bar: HTMLCanvasElement;
+  private bctx: CanvasRenderingContext2D;
+  private holdBtn: HTMLButtonElement;
+  private surface: HTMLElement;
+  private facetText = h('span', { class: 'facet-text' });
+  private facetPips = h('div', { class: 'facet-pips' });
+  private shapeText = h('span', { class: 'shape-text' });
+  private picker = h('div', { class: 'shape-picker' });
+  private pickerNote = h('p', { class: 'picker-note' });
+  private scoreLine = new ScoreLine();
+  private lastText = h('div', { class: 'last-facet' });
+  private done = h('div', { class: 'done-panel panel', hidden: true });
+  private empty = h('div', { class: 'empty-state panel', hidden: true });
+  private bench: HTMLElement;
+  private hint = h('p', { class: 'hint outlined' });
+  private tip: HTMLElement;
+  private hold = new HoldController();
+  private anim: Anim = null;
+  private rotation = 0;
+  private lastFacet: FacetResult | null = null;
+  private resultZone: Zone | null = null;
+  private flashT0 = -1;
+  private finishedId: string | null = null;
+  private stoneId: string | null = null;
+  private wW = 44;
+  private wH = 32;
+  private ox = 6;
+  private oy = 0;
+  private wScale = 10;
+  private cellW = 5;
+  private dirty = true;
+  private lastKey = '';
+
+  constructor(private app: App) {
+    this.work = h('canvas', { class: 'work-canvas', 'aria-label': 'Workpiece' });
+    this.wctx = ctx2d(this.work);
+    this.guide = h('div', { class: 'cut-guide' }, h('span', { class: 'guide-label outlined' }, 'Cut line'));
+    this.tip = h(
+      'div',
+      { class: 'tip-card outlined' },
+      h('strong', null, 'Press and hold'),
+      h('span', null, 'The marker sweeps while you hold. Let go on green to cut a clean facet. Red costs 4.'),
+    );
+    this.workWrap = h('div', { class: 'work-wrap' }, this.work, this.guide, this.tip);
+    this.bar = h('canvas', { class: 'cut-bar' });
+    this.bctx = ctx2d(this.bar);
+    this.holdBtn = h('button', { class: 'btn btn-gold hold-btn', type: 'button' }, 'Hold to cut');
+    this.surface = h('div', { class: 'hold-surface' }, this.bar, this.holdBtn);
+    const facetPanel = panel('facet-panel', h('div', { class: 'facet-row' }, this.facetText, this.facetPips), this.shapeText);
+    this.bench = h(
+      'div',
+      { class: 'cut-bench' },
+      facetPanel,
+      h('div', { class: 'picker-wrap' }, this.picker, this.pickerNote),
+      this.workWrap,
+      this.surface,
+      panel('cut-info', this.scoreLine.el, this.lastText),
+    );
+    this.el = h('section', { class: 'view view-cut' }, this.bench, this.done, this.empty, this.hint);
+  }
+
+  private stone(): Stone | null {
+    const g = this.app.game;
+    if (this.finishedId) {
+      const s = g.stone(this.finishedId);
+      if (s && s.owner === 'player' && s.stage === 'cut') return s;
+      this.finishedId = null;
+    }
+    return g.current('cut');
+  }
+
+  mount(signal: AbortSignal): void {
+    const s = this.surface;
+    s.addEventListener('pointerdown', (e) => this.onDown(e), { signal });
+    s.addEventListener('pointerup', (e) => this.onUp(e.pointerId, e.timeStamp), { signal });
+    s.addEventListener('pointercancel', (e) => this.onCancel(e.pointerId), { signal });
+    s.addEventListener('lostpointercapture', (e) => this.onCancel(e.pointerId), { signal });
+    s.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+    this.holdBtn.addEventListener(
+      'keydown',
+      (e) => {
+        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+          e.preventDefault();
+          this.start(-1, performance.now());
+        }
+      },
+      { signal },
+    );
+    this.holdBtn.addEventListener(
+      'keyup',
+      (e) => {
+        if (e.key === ' ' || e.key === 'Enter') {
+          e.preventDefault();
+          this.onUp(-1, performance.now());
+        }
+      },
+      { signal },
+    );
+    this.hold.reset();
+    this.anim = null;
+    this.syncRotation();
+    this.dirty = true;
+  }
+
+  unmount(): void {
+    // An uncommitted hold is dropped; a committed facet is already saved.
+    this.hold.reset();
+    this.anim = null;
+    this.finishedId = null;
+  }
+
+  interrupt(): void {
+    if (this.hold.cancel()) this.app.toast('Cut cancelled. Nothing was cut.', 'info');
+  }
+
+  layout(l: Layout): void {
+    this.wW = l.mobile ? 36 : 44;
+    this.wH = 32;
+    this.ox = (this.wW - 32) / 2;
+    this.oy = 0;
+    this.work.width = this.wW;
+    this.work.height = this.wH;
+    this.wctx = ctx2d(this.work);
+    const availW = l.stageW - (l.mobile ? 8 : 80);
+    const availH = l.stageH - (l.mobile ? 330 : 330);
+    this.applyScale(Math.max(3, Math.min(14, Math.floor(Math.min(availW / this.wW, availH / this.wH)))));
+    this.cellW = l.mobile || l.stageW < 760 ? 3 : 5;
+    const steps = BALANCE.cut.steps;
+    this.bar.width = steps * this.cellW + 4;
+    this.bar.height = 18;
+    this.bctx = ctx2d(this.bar);
+    const bs = Math.max(2, Math.min(4, Math.floor((l.stageW - 16) / this.bar.width)));
+    this.bar.style.width = `${this.bar.width * bs}px`;
+    this.bar.style.height = `${this.bar.height * bs}px`;
+    this.dirty = true;
+    this.placeGuide();
+  }
+
+  private applyScale(s: number): void {
+    this.wScale = s;
+    this.work.style.width = `${this.wW * s}px`;
+    this.work.style.height = `${this.wH * s}px`;
+    this.placeGuide();
+  }
+
+  shrink(): boolean {
+    if (this.wScale <= 3) return false;
+    this.applyScale(this.wScale - 1);
+    return true;
+  }
+
+  private placeGuide(): void {
+    const s = this.stone();
+    const shape = s?.cut.shape;
+    if (!s || !shape || s.stage === 'cut') {
+      this.guide.hidden = true;
+      return;
+    }
+    const rin = SHAPE_INFO[shape].rinWork;
+    // first kept row of the upcoming cut, in canvas pixels
+    const row = Math.ceil(this.oy + GEM_CENTER.y - rin);
+    this.guide.hidden = false;
+    this.guide.style.top = `${row * this.wScale}px`;
+  }
+
+  /** Marker step of the hold in progress (what the bar shows), or null. */
+  get liveStep(): number | null {
+    return this.hold.stepNow(performance.now());
+  }
+
+  private canCut(s: Stone | null): boolean {
+    return !!s && !!s.cut.shape && (s.stage === 'rough' || s.stage === 'cutting');
+  }
+
+  private onDown(e: PointerEvent): void {
+    if (!e.isTrusted) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (this.start(e.pointerId, e.timeStamp > 0 ? e.timeStamp : performance.now())) {
+      e.preventDefault();
+      try {
+        this.surface.setPointerCapture(e.pointerId);
+      } catch {
+        /* pointer already gone */
+      }
+    }
+  }
+
+  private start(pointerId: number, t: number): boolean {
+    const s = this.stone();
+    if (!s || !this.canCut(s)) {
+      if (s && !s.cut.shape) {
+        this.app.toast('Choose a shape first.', 'info');
+        play('blocked');
+      }
+      return false;
+    }
+    if (this.anim) return false;
+    if (!this.hold.down(pointerId, t)) return false;
+    this.stoneId = s.id;
+    this.app.tips.mark('cut');
+    this.holdBtn.classList.add('held');
+    setText(this.holdBtn, 'Release on green');
+    return true;
+  }
+
+  private onUp(pointerId: number, ts: number): void {
+    const t = ts > 0 ? ts : performance.now();
+    const step = this.hold.up(pointerId, t);
+    this.holdBtn.classList.remove('held');
+    if (step === null) return;
+    const s = this.app.game.stone(this.stoneId);
+    if (!s) {
+      this.hold.reset();
+      return;
+    }
+    const zone = this.app.game.zoneFor(s);
+    const r = this.app.game.commitFacet(s.id, step);
+    if (!r.ok) {
+      this.hold.reset();
+      this.app.toast(r.message, 'bad');
+      return;
+    }
+    const now = performance.now();
+    this.lastFacet = r.facet;
+    this.resultZone = zone;
+    this.flashT0 = now;
+    play(r.facet.green ? 'green' : 'red');
+    const box = this.work.getBoundingClientRect();
+    this.app.pop(
+      r.facet.green ? '✓ Clean facet' : `✕ Rough facet −${BALANCE.cut.redPenalty}`,
+      box.left + box.width / 2,
+      box.top + box.height * 0.2,
+      r.facet.green ? 'good' : 'bad',
+    );
+    const shape = r.stone.cut.shape!;
+    const n = r.stone.cut.facets.length;
+    const from = this.rotation;
+    const to = r.finished ? 0 : rotationFor(shape, n);
+    this.anim = { phase: 'result', t0: now, from, to, finished: r.finished };
+    if (r.finished) {
+      // commitFacet() already re-rendered without this gem; show it again
+      this.finishedId = r.stone.id;
+      this.lastKey = '';
+      this.render();
+    }
+    this.dirty = true;
+  }
+
+  private onCancel(pointerId: number): void {
+    if (this.hold.phase === 'holding' && this.hold.activePointer === pointerId) {
+      this.hold.cancel();
+      this.holdBtn.classList.remove('held');
+      this.render();
+    }
+  }
+
+  private syncRotation(): void {
+    const s = this.stone();
+    if (!s || !s.cut.shape || s.stage === 'cut') this.rotation = 0;
+    else this.rotation = rotationFor(s.cut.shape, s.cut.facets.length);
+  }
+
+  render(): void {
+    const g = this.app.game;
+    const s = this.stone();
+    this.empty.hidden = !!s;
+    this.bench.hidden = !s;
+    if (!s) {
+      this.done.hidden = true;
+      const sealed = g.queue('smash').length;
+      const key = `empty:${sealed}`;
+      if (key !== this.lastKey) {
+        this.lastKey = key;
+        clear(this.empty);
+        this.empty.append(
+          h('img', { src: assetUrl('i_cut'), class: 'sprite icon-4x', alt: '' }),
+          h('h2', null, 'No rough gems'),
+          h('p', null, sealed ? `Smash a geode to free its gem. You have ${sealed} waiting.` : 'Mine a stone, then smash it open to get a rough gem.'),
+          h('div', { class: 'btn-row' }, sealed ? button('Go smash', { kind: 'gold', onClick: () => this.app.go('smash') }) : button('Go mine', { kind: 'gold', onClick: () => this.app.go('mine') })),
+        );
+      }
+      setText(this.hint, 'Nothing to cut yet.');
+      return;
+    }
+    const shape = s.cut.shape;
+    const n = shape ? SHAPE_INFO[shape].facets : 0;
+    const locked = s.cut.facets.length > 0;
+    const finished = s.stage === 'cut';
+    const key = `${s.id}:${shape}:${s.cut.facets.length}:${finished}:${g.queue('cut').length}`;
+    if (key !== this.lastKey) {
+      this.lastKey = key;
+      this.dirty = true;
+      if (!this.anim) this.syncRotation();
+      this.placeGuide();
+      // facet counter
+      setText(this.facetText, shape ? `Facet ${Math.min(n, s.cut.facets.length + (finished ? 0 : 1))} / ${n}` : 'Choose a shape');
+      clear(this.facetPips);
+      for (let i = 0; i < n; i++) {
+        const f = s.cut.facets[i];
+        const cls = f ? (f.green ? 'pip good' : 'pip bad') : i === s.cut.facets.length ? 'pip current' : 'pip';
+        this.facetPips.appendChild(h('span', { class: cls, title: f ? (f.green ? 'clean' : 'rough') : '' }, f ? (f.green ? '✓' : '✕') : ''));
+      }
+      setText(this.shapeText, `${speciesName(s.species, true)} · ${shape ? `${SHAPE_INFO[shape].label}${locked ? ' (locked)' : ''}` : 'no shape yet'} · ${s.id}`);
+      // shape picker
+      clear(this.picker);
+      this.picker.hidden = locked;
+      this.pickerNote.hidden = locked;
+      if (!locked) {
+        for (const sh of SHAPES) {
+          const card = h(
+            'button',
+            { class: `shape-card ${shape === sh ? 'sel' : ''}`, type: 'button', 'aria-pressed': shape === sh ? 'true' : 'false' },
+            shapePreview(s.species, sh, 'sprite icon-2x'),
+            h('span', { class: 'shape-label' }, SHAPE_INFO[sh].label),
+            h('span', { class: 'shape-facets' }, `${SHAPE_INFO[sh].facets} facets`),
+          );
+          card.addEventListener('click', () => this.choose(s, sh));
+          this.picker.appendChild(card);
+        }
+        setText(this.pickerNote, shape ? 'Shape locks on the first facet.' : 'Pick a cut. It locks on the first facet.');
+      }
+      this.scoreLine.set(g.score(s), s.maxScore);
+      const reds = s.cut.facets.filter((f) => !f.green).length;
+      setText(
+        this.lastText,
+        s.cut.facets.length === 0
+          ? 'Green keeps every point. Each red facet costs 4.'
+          : `${s.cut.facets.length - reds} clean · ${reds} rough${reds ? ` (−${reds * BALANCE.cut.redPenalty})` : ''}`,
+      );
+      // completion panel
+      this.done.hidden = !finished;
+      this.surface.hidden = finished;
+      clear(this.done);
+      if (finished) {
+        const more = g.queue('cut').length;
+        this.done.append(
+          h('div', { class: 'label' }, 'Cut complete'),
+          h('p', null, `${SHAPE_INFO[shape!].label} ${speciesName(s.species, true).toLowerCase()} with ${s.cut.facets.length - reds} clean and ${reds} rough facets. It is dull until polished.`),
+          h(
+            'div',
+            { class: 'btn-row' },
+            button('Polish', { kind: 'gold', onClick: () => { g.setActive('polish', s.id); this.finishedId = null; this.app.go('polish'); } }),
+            more ? button(`Next rough (${more})`, { onClick: () => { this.finishedId = null; this.syncRotation(); this.render(); } }) : null,
+          ),
+        );
+      }
+    }
+    const busy = this.hold.phase !== 'idle' || !!this.anim;
+    this.holdBtn.disabled = !shape || finished;
+    if (!busy) setText(this.holdBtn, shape ? 'Hold to cut' : 'Choose a shape');
+    this.tip.hidden = this.app.tips.has('cut') || !shape || finished;
+    setText(
+      this.hint,
+      finished
+        ? 'Cut done. Take it to Polish.'
+        : !shape
+          ? 'Choose a shape to start cutting.'
+          : this.hold.phase === 'holding'
+            ? 'Let go when the marker is on green.'
+            : 'Press and hold, release on green.',
+    );
+  }
+
+  private choose(s: Stone, sh: Shape): void {
+    const r = this.app.game.chooseShape(s.id, sh);
+    if (!r.ok) this.app.toast(r.message, 'bad');
+  }
+
+  frame(now: number): void {
+    const s = this.stone();
+    if (!s) return;
+    // result display, then rotate to the next edge in discrete frames
+    if (this.anim) {
+      const a = this.anim;
+      if (a.phase === 'result' && now - a.t0 >= BALANCE.cut.resultMs) {
+        a.phase = 'rotate';
+        a.t0 = now;
+      }
+      if (a.phase === 'rotate') {
+        const p = Math.min(1, (now - a.t0) / BALANCE.cut.rotateMs);
+        let delta = a.to - a.from;
+        while (delta > Math.PI) delta -= Math.PI * 2;
+        while (delta < -Math.PI) delta += Math.PI * 2;
+        const frames = this.app.reducedMotion ? 1 : 8;
+        this.rotation = a.from + (delta * Math.floor(p * frames)) / frames;
+        this.dirty = true;
+        if (p >= 1) {
+          this.rotation = a.to;
+          this.anim = null;
+          if (a.finished) this.hold.finish();
+          else this.hold.ready();
+          this.lastKey = '';
+          this.render();
+        }
+      }
+    }
+    this.drawBar(s, now);
+    if (this.dirty || (this.flashT0 > 0 && now - this.flashT0 < 600)) this.drawWork(s, now);
+  }
+
+  private drawWork(s: Stone, now: number): void {
+    const ctx = this.wctx;
+    ctx.clearRect(0, 0, this.wW, this.wH);
+    const showFinal = s.stage === 'cut' && !this.anim;
+    if (showFinal) {
+      // finished cut: the shape's final art (dull until polished), flaws included
+      blit(ctx, renderPolish(s, 0), this.ox, this.oy);
+    } else {
+      const facets = this.anim ? s.cut.facets : s.cut.facets;
+      const nextEdge = s.cut.shape && !this.anim && s.stage !== 'cut' ? s.cut.facets.length : null;
+      const ft = this.flashT0 > 0 ? Math.max(0, 1 - (now - this.flashT0) / 600) : 0;
+      const data = renderWorkpiece({
+        species: s.species,
+        shape: s.cut.shape,
+        facets,
+        rotation: this.rotation,
+        nextEdge,
+        w: this.wW,
+        h: this.wH,
+        ox: this.ox,
+        oy: this.oy,
+        flash: this.lastFacet && ft > 0 ? { edge: this.lastFacet.edge, green: this.lastFacet.green, t: ft } : null,
+      });
+      ctx.putImageData(data, 0, 0);
+    }
+    this.dirty = false;
+  }
+
+  private drawBar(s: Stone, now: number): void {
+    const ctx = this.bctx;
+    const steps = BALANCE.cut.steps;
+    ctx.clearRect(0, 0, this.bar.width, this.bar.height);
+    const zone = this.anim && this.resultZone ? this.resultZone : s.cut.shape && s.stage !== 'cut' ? this.app.game.zoneFor(s) : null;
+    const red = img('ui_seg_red');
+    const green = img('ui_seg_green');
+    const cw = this.cellW;
+    for (let k = 0; k < steps; k++) {
+      const tile = zone && isGreen(k, zone) ? green : red;
+      const x = 2 + k * cw;
+      ctx.drawImage(tile, 0, 0, cw - 1, 10, x, 4, cw - 1, 10);
+      ctx.drawImage(tile, 7, 0, 1, 10, x + cw - 1, 4, 1, 10);
+    }
+    let step: number | null = this.hold.stepNow(now);
+    if (step === null && this.anim && this.lastFacet) step = this.lastFacet.step;
+    if (step === null) step = 0;
+    const mx = 2 + step * cw + Math.floor(cw / 2) - 2;
+    if (!zone) ctx.globalAlpha = 0.5;
+    ctx.drawImage(img('ui_marker'), mx, 0);
+    ctx.globalAlpha = 1;
+  }
+}
