@@ -1,0 +1,10 @@
+# Send only what the image build needs.
+*
+!package.json
+!package-lock.json
+!index.html
+!vite.config.ts
+!tsconfig.json
+!src
+!public
+!docker/nginx.conf

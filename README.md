@@ -22,6 +22,29 @@ npm run preview    # serve dist/
 The build is static (`base: './'`), so `dist/` can be hosted from any folder. There is no
 backend. Progress is saved in `localStorage`.
 
+## Deploy
+
+The site ships as an nginx image (`Dockerfile`, config in `docker/nginx.conf`) and runs as a
+Portainer swarm stack (`docker-stack.yml`). The stack runs one replica on the external
+`swarm-proxy` overlay network and publishes no port, so point your proxy at the service
+name `facetfall` on port 80.
+
+The **Build and deploy** workflow (`.github/workflows/deploy.yml`) only runs when started by
+hand from the Actions tab. It always builds the latest commit of the default branch. It does
+not run tests or a typecheck, only the Vite build. It pushes `registry.jarno.cc/facetfall:latest`
+plus a `sha-<commit>` tag, then calls the Portainer webhook so the service pulls the new image.
+
+Repository secrets it needs:
+
+| Secret | Value |
+|---|---|
+| `REGISTRY_USERNAME` | user for `registry.jarno.cc` |
+| `REGISTRY_PASSWORD` | password or token for that user |
+| `PORTAINER_WEBHOOK_URL` | the webhook URL of the `facetfall` service in Portainer |
+
+Before the first deploy, make sure the `swarm-proxy` network already exists in the swarm and
+Portainer has credentials for `registry.jarno.cc`.
+
 ## How to play
 
 Every screen has an instruction line at the bottom. Each view shows a short tip
