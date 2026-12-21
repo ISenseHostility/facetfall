@@ -934,7 +934,7 @@ h2 {
 
 .cut-bench {
   display: grid;
-  grid-template-columns: auto 300px;
+  grid-template-columns: auto minmax(300px, auto);
   grid-template-areas:
     'facet facet'
     'work picker'
@@ -954,7 +954,8 @@ h2 {
 
 .facet-row {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 4px 14px;
   align-items: center;
   justify-content: center;
 }
@@ -968,6 +969,8 @@ h2 {
 
 .facet-pips {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
 }
 
@@ -1006,6 +1009,7 @@ h2 {
 
 .picker-wrap {
   grid-area: picker;
+  max-width: 690px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1013,17 +1017,27 @@ h2 {
 }
 
 .shape-picker {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(var(--picker-cols, 5), auto);
   gap: 6px;
   justify-content: center;
 }
 
 .shape-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 2px 4px;
-  min-width: 88px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.shape-icon {
+  display: block;
+  width: 64px;
+  height: 64px;
+}
+
+.picker-name {
+  text-align: center;
+  line-height: 1.2;
 }
 
 .shape-label {
@@ -1801,14 +1815,34 @@ h2 {
   height: 18px;
 }
 
-.mobile .shape-card {
-  min-width: 0;
-  flex: 1;
+.mobile .picker-wrap {
+  width: 100%;
+  max-width: none;
 }
 
-.mobile .shape-card .icon-2x {
+.mobile .shape-picker {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-start;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  padding-bottom: 2px;
+}
+
+.mobile .shape-card {
+  flex: none;
+  scroll-snap-align: start;
+}
+
+.mobile .shape-icon {
   width: 48px;
   height: 48px;
+}
+
+.mobile .facet-pips {
+  gap: 4px;
 }
 
 .mobile .hold-btn {

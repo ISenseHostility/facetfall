@@ -1,5 +1,5 @@
 import { BALANCE } from '../../core/balance';
-import { isGreen, rotationFor, SHAPE_INFO, type Zone } from '../../core/cut';
+import { edgeDistance, isGreen, rotationFor, SHAPE_INFO, type Zone } from '../../core/cut';
 import { HoldController } from '../../core/hold';
 import { SHAPES, type FacetResult, type Shape, type Stone } from '../../core/types';
 import { GEM_CENTER } from '../../generated/masks';
@@ -27,8 +27,11 @@ export class CutView implements View {
   private facetText = h('span', { class: 'facet-text' });
   private facetPips = h('div', { class: 'facet-pips' });
   private shapeText = h('span', { class: 'shape-text' });
-  private picker = h('div', { class: 'shape-picker' });
+  private picker = h('div', { class: 'shape-picker', role: 'group', 'aria-label': 'Cuts' });
+  private pickerName = h('div', { class: 'picker-name' });
   private pickerNote = h('p', { class: 'picker-note' });
+  /** Picker shown at the last layout: the workpiece gets the room back once it hides. */
+  private pickerShown: boolean | null = null;
   private scoreLine = new ScoreLine();
   private lastText = h('div', { class: 'last-facet' });
   private done = h('div', { class: 'done-panel panel', hidden: true });
@@ -49,6 +52,7 @@ export class CutView implements View {
   private ox = 6;
   private oy = 0;
   private wScale = 10;
+  private mobile = false;
   private cellW = 5;
   private dirty = true;
   private lastKey = '';
@@ -73,7 +77,7 @@ export class CutView implements View {
       'div',
       { class: 'cut-bench' },
       facetPanel,
-      h('div', { class: 'picker-wrap' }, this.picker, this.pickerNote),
+      h('div', { class: 'picker-wrap' }, this.picker, this.pickerName, this.pickerNote),
       this.workWrap,
       this.surface,
       panel('cut-info', this.scoreLine.el, this.lastText),
@@ -136,6 +140,10 @@ export class CutView implements View {
   }
 
   layout(l: Layout): void {
+    this.pickerShown = !this.picker.hidden;
+    this.mobile = l.mobile;
+    // desktop: two rows of cuts when the stage is wide enough, else three
+    this.picker.style.setProperty('--picker-cols', l.stageW >= 1220 ? '8' : '5');
     this.wW = l.mobile ? 36 : 44;
     this.wH = 32;
     this.ox = (this.wW - 32) / 2;
@@ -167,6 +175,12 @@ export class CutView implements View {
 
   shrink(): boolean {
     if (this.wScale <= 3) return false;
+    if (!this.mobile) {
+      // the workpiece sits beside the picker and score: once it is no taller than
+      // they are, a smaller workpiece no longer makes the bench any shorter
+      const side = this.bench.querySelector('.picker-wrap')!.getBoundingClientRect().height + this.bench.querySelector('.cut-info')!.getBoundingClientRect().height;
+      if (this.work.getBoundingClientRect().height <= side) return false;
+    }
     this.applyScale(this.wScale - 1);
     return true;
   }
@@ -178,9 +192,8 @@ export class CutView implements View {
       this.guide.hidden = true;
       return;
     }
-    const rin = SHAPE_INFO[shape].rinWork;
-    // first kept row of the upcoming cut, in canvas pixels
-    const row = Math.ceil(this.oy + GEM_CENTER.y - rin);
+    // first kept row of the upcoming cut (rotated to the top), in canvas pixels
+    const row = Math.ceil(this.oy + GEM_CENTER.y - edgeDistance(shape, s.cut.facets.length));
     this.guide.hidden = false;
     this.guide.style.top = `${row * this.wScale}px`;
   }
@@ -324,24 +337,43 @@ export class CutView implements View {
       }
       clear(this.shapeText);
       this.shapeText.append(`${speciesName(s.species, true)} · ${shape ? `${SHAPE_INFO[shape].label}${locked ? ' (locked)' : ''}` : 'no shape yet'} · `, idTag(s.id));
-      // shape picker
+      // shape picker: every cut as a small preview in this gem's colours
+      const scrollLeft = this.picker.scrollLeft;
       clear(this.picker);
       this.picker.hidden = locked;
+      this.pickerName.hidden = locked;
       this.pickerNote.hidden = locked;
       if (!locked) {
         for (const sh of SHAPES) {
+          const info = SHAPE_INFO[sh];
           const card = h(
             'button',
-            { class: `shape-card ${shape === sh ? 'sel' : ''}`, type: 'button', 'aria-pressed': shape === sh ? 'true' : 'false' },
-            shapePreview(s.species, sh, 'sprite icon-2x'),
-            h('span', { class: 'shape-label' }, SHAPE_INFO[sh].label),
-            h('span', { class: 'shape-facets' }, `${SHAPE_INFO[sh].facets} facets`),
+            {
+              class: `shape-card ${shape === sh ? 'sel' : ''}`,
+              type: 'button',
+              'data-shape': sh,
+              title: `${info.label} · ${info.facets} facets`,
+              'aria-label': `${info.label}, ${info.facets} facets`,
+              'aria-pressed': shape === sh ? 'true' : 'false',
+            },
+            shapePreview(s.species, sh, 'sprite shape-icon'),
           );
           card.addEventListener('click', () => this.choose(s, sh));
           this.picker.appendChild(card);
         }
-        setText(this.pickerNote, shape ? 'Shape locks on the first facet.' : 'Pick a cut. It locks on the first facet.');
+        // phone: the picker is one swipeable row; keep it where the player left it
+        this.picker.scrollLeft = scrollLeft;
+        clear(this.pickerName);
+        if (shape) {
+          this.pickerName.append(
+            h('span', { class: 'shape-label' }, SHAPE_INFO[shape].label),
+            h('span', { class: 'shape-facets' }, ` · ${SHAPE_INFO[shape].facets} facets`),
+          );
+        } else this.pickerName.append(h('span', { class: 'shape-label' }, `${SHAPES.length} cuts`));
+        setText(this.pickerNote, shape ? SHAPE_INFO[shape].blurb : 'Pick a cut. It locks on the first facet.');
       }
+      if (this.pickerShown !== null && this.pickerShown !== !locked) queueMicrotask(() => this.app.relayout());
+      this.pickerShown = !locked;
       this.scoreLine.set(g.score(s), s.maxScore);
       const reds = s.cut.facets.filter((f) => !f.green).length;
       setText(

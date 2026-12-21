@@ -1,7 +1,14 @@
-export const SPECIES = ['ruby', 'sapphire', 'emerald', 'amethyst'] as const;
+export const SPECIES = [
+  'ruby', 'sapphire', 'emerald', 'amethyst', 'diamond', 'topaz',
+  'garnet', 'aquamarine', 'opal', 'turquoise', 'agate', 'lapis',
+] as const;
 export type Species = (typeof SPECIES)[number];
 
-export const SHAPES = ['square', 'hexagon', 'octagon'] as const;
+/** Picker order. `step` is the emerald cut (its id avoids a clash with the species). */
+export const SHAPES = [
+  'round', 'oval', 'princess', 'cushion', 'radiant', 'step', 'asscher', 'baguette',
+  'pear', 'heart', 'cabochon', 'marquise', 'square', 'hexagon', 'octagon',
+] as const;
 export type Shape = (typeof SHAPES)[number];
 
 /**

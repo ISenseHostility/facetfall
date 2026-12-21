@@ -1,5 +1,5 @@
-import { SHAPES, SPECIES } from '../core/types';
-import { GEM_PALETTES } from '../generated/masks';
+import { SPECIES } from '../core/types';
+import { ATLAS, GEM_PALETTES } from '../generated/masks';
 
 const STATIC = [
   'bg_mine', 'bg_smash', 'bg_cut', 'bg_polish', 'bg_market', 'bg_collection',
@@ -16,7 +16,9 @@ const STATIC = [
 export const IMAGE_NAMES: string[] = [
   ...STATIC,
   ...SPECIES.map((s) => `rough_${s}`),
-  ...SHAPES.flatMap((sh) => SPECIES.flatMap((sp) => [`gem_${sh}_${sp}`, `gemw_${sh}_${sp}`])),
+  // finished gems: one atlas per size, a 32x32 cell per species (row) and cut (column)
+  'gems_icon',
+  'gems_work',
 ];
 
 export function assetUrl(name: string): string {
@@ -52,10 +54,28 @@ export function img(name: string): HTMLImageElement {
   return im;
 }
 
-/** Native RGBA pixels of an asset (cached). */
+/**
+ * Native RGBA pixels of an asset (cached). Finished gems are named
+ * `gem_<cut>_<species>` (icon) and `gemw_<cut>_<species>` (workpiece) and come
+ * from their atlas.
+ */
 export function pixels(name: string): ImageData {
   const hit = pixelCache.get(name);
   if (hit) return hit;
+  const m = /^(gemw?)_([a-z]+)_([a-z]+)$/.exec(name);
+  if (m) {
+    const sheet = pixels(m[1] === 'gemw' ? 'gems_work' : 'gems_icon');
+    const col = ATLAS.shapes.indexOf(m[2]!);
+    const row = ATLAS.species.indexOf(m[3]!);
+    if (col < 0 || row < 0) throw new Error(`no gem art for ${name}`);
+    const cell = new ImageData(32, 32);
+    for (let y = 0; y < 32; y++) {
+      const from = ((row * 32 + y) * sheet.width + col * 32) * 4;
+      cell.data.set(sheet.data.subarray(from, from + 32 * 4), y * 32 * 4);
+    }
+    pixelCache.set(name, cell);
+    return cell;
+  }
   const im = img(name);
   const c = document.createElement('canvas');
   c.width = im.naturalWidth;

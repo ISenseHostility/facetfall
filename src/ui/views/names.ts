@@ -2,7 +2,20 @@ import type { Shape, Species, Stone } from '../../core/types';
 import { SHAPE_INFO } from '../../core/cut';
 import { h } from '../dom';
 
-const NAMES: Record<Species, string> = { ruby: 'Ruby', sapphire: 'Sapphire', emerald: 'Emerald', amethyst: 'Amethyst' };
+const NAMES: Record<Species, string> = {
+  ruby: 'Ruby',
+  sapphire: 'Sapphire',
+  emerald: 'Emerald',
+  amethyst: 'Amethyst',
+  diamond: 'Diamond',
+  topaz: 'Topaz',
+  garnet: 'Garnet',
+  aquamarine: 'Aquamarine',
+  opal: 'Opal',
+  turquoise: 'Turquoise',
+  agate: 'Agate',
+  lapis: 'Lapis lazuli',
+};
 
 /** "a ruby" / "an emerald", or "Ruby" when capitalised. */
 export function speciesName(s: Species, capital = false): string {

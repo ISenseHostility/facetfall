@@ -2,8 +2,9 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PNG } from 'pngjs';
-import { GEMW, ROUGH, SHELLS, WALL_DESKTOP, WALL_MOBILE, type BitMask } from '../src/generated/masks';
-import { SHAPES, SPECIES } from '../src/core/types';
+import { ATLAS, FRAME, GEM_CENTER, GEMW, ROUGH, SHELLS, WALL_DESKTOP, WALL_MOBILE, type BitMask } from '../src/generated/masks';
+import { insideCuts, SHAPE_INFO, targetCut } from '../src/core/cut';
+import { SHAPES, SPECIES, type Shape, type Species } from '../src/core/types';
 
 const dir = resolve(__dirname, '..', 'public', 'assets');
 
@@ -14,10 +15,29 @@ function alphaOf(name: string): { w: number; h: number; a: Uint8Array; rgba: Buf
   return { w: png.width, h: png.height, a, rgba: png.data };
 }
 
+function sameAlpha(mask: BitMask, w: number, h: number, a: Uint8Array, what: string) {
+  expect([w, h]).toEqual([mask.w, mask.h]);
+  let bad = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[y * w + x] !== (mask.rows[y]![x] === '#' ? 1 : 0)) bad++;
+  expect(bad, what).toBe(0);
+}
+
 function same(mask: BitMask, file: string) {
   const { w, h, a } = alphaOf(file);
-  expect([w, h]).toEqual([mask.w, mask.h]);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) expect(a[y * w + x]).toBe(mask.rows[y]![x] === '#' ? 1 : 0);
+  sameAlpha(mask, w, h, a, file);
+}
+
+/** One 32x32 cell of a finished-gem atlas (rows are species, columns are cuts). */
+function cell(atlas: string, shape: Shape, species: Species) {
+  const { w, a } = alphaOf(atlas);
+  const col = ATLAS.shapes.indexOf(shape);
+  const row = ATLAS.species.indexOf(species);
+  expect(col).toBeGreaterThanOrEqual(0);
+  expect(row).toBeGreaterThanOrEqual(0);
+  const out = new Uint8Array(FRAME * FRAME);
+  for (let y = 0; y < FRAME; y++)
+    for (let x = 0; x < FRAME; x++) out[y * FRAME + x] = a[(row * FRAME + y) * w + col * FRAME + x]!;
+  return out;
 }
 
 describe('hit masks match the shipped art pixel for pixel', () => {
@@ -28,7 +48,53 @@ describe('hit masks match the shipped art pixel for pixel', () => {
   it('sealed shells', () => SHELLS.forEach((m, i) => same(m, `shell_${i}.png`)));
   it('rough gems', () => SPECIES.forEach((sp) => same(ROUGH[sp]!, `rough_${sp}.png`)));
   it('finished workpiece outlines', () => {
-    for (const sh of SHAPES) for (const sp of SPECIES) same(GEMW[sh]!, `gemw_${sh}_${sp}.png`);
+    for (const sh of SHAPES) for (const sp of SPECIES) sameAlpha(GEMW[sh]!, FRAME, FRAME, cell('gems_work.png', sh, sp), `${sh} ${sp}`);
+  });
+  it('atlases hold one cell per species and cut', () => {
+    expect([...ATLAS.species]).toEqual([...SPECIES]);
+    expect([...ATLAS.shapes]).toEqual([...SHAPES]);
+    for (const f of ['gems_icon.png', 'gems_work.png']) {
+      const { w, h } = alphaOf(f);
+      expect([w, h]).toEqual([SHAPES.length * FRAME, SPECIES.length * FRAME]);
+    }
+    for (const sh of SHAPES)
+      for (const sp of SPECIES) {
+        const icon = cell('gems_icon.png', sh, sp);
+        expect(icon.some((v) => v === 1), `${sh} ${sp}`).toBe(true);
+      }
+  });
+});
+
+describe('cut geometry', () => {
+  it('clean facets carve exactly the shipped workpiece outline of every cut', () => {
+    for (const sh of SHAPES) {
+      const cuts = Array.from({ length: SHAPE_INFO[sh].facets }, (_, e) => targetCut(sh, e));
+      const body = new Uint8Array(FRAME * FRAME);
+      for (let y = 0; y < FRAME; y++)
+        for (let x = 0; x < FRAME; x++) if (insideCuts(cuts, x - GEM_CENTER.x, y - GEM_CENTER.y)) body[y * FRAME + x] = 1;
+      // the art adds a one-pixel outline around the body
+      const grown = new Uint8Array(body);
+      for (let y = 0; y < FRAME; y++)
+        for (let x = 0; x < FRAME; x++)
+          if (!body[y * FRAME + x])
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+              const nx = x + dx;
+              const ny = y + dy;
+              if (nx >= 0 && ny >= 0 && nx < FRAME && ny < FRAME && body[ny * FRAME + nx]) grown[y * FRAME + x] = 1;
+            }
+      sameAlpha(GEMW[sh]!, FRAME, FRAME, grown, sh);
+    }
+  });
+
+  it('every rough crystal holds every cut with room for its outline', () => {
+    for (const sp of SPECIES) {
+      const rough = ROUGH[sp]!;
+      for (const sh of SHAPES) {
+        const w = GEMW[sh]!;
+        for (let y = 0; y < FRAME; y++)
+          for (let x = 0; x < FRAME; x++) if (w.rows[y]![x] === '#') expect(rough.rows[y]![x], `${sp} ${sh}`).toBe('#');
+      }
+    }
   });
 });
 
@@ -36,7 +102,7 @@ describe('mine wall shows unbroken rock only', () => {
   it('contains no geode grey or crystal colours', () => {
     const gem = new Set<string>();
     // every colour used by the sealed geode crust and by the gem palettes
-    for (const f of ['geode_sealed.png', 'rough_ruby.png', 'rough_sapphire.png', 'rough_emerald.png', 'rough_amethyst.png']) {
+    for (const f of ['geode_sealed.png', ...SPECIES.map((sp) => `rough_${sp}.png`)]) {
       const { rgba, a } = alphaOf(f);
       for (let i = 0; i < a.length; i++) if (a[i]) gem.add(`${rgba[i * 4]},${rgba[i * 4 + 1]},${rgba[i * 4 + 2]}`);
     }
@@ -52,7 +118,8 @@ describe('mine wall shows unbroken rock only', () => {
 
   it('every asset the game references exists', () => {
     const needed = ['geode_sealed.png', 'geode16.png', 'pick.png', 'hammer.png', 'pedestal.png', 'felt.png', 'cloth.png'];
-    for (const sh of SHAPES) for (const sp of SPECIES) needed.push(`gem_${sh}_${sp}.png`, `gemw_${sh}_${sp}.png`);
+    needed.push('gems_icon.png', 'gems_work.png');
+    for (const sp of SPECIES) needed.push(`rough_${sp}.png`);
     for (const n of needed) expect(existsSync(resolve(dir, n))).toBe(true);
   });
 });

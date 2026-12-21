@@ -3,7 +3,7 @@
  * the rotating workpiece, the polishing surface and flawed gem icons. Every
  * function draws native art pixels; CSS scales them by whole numbers.
  */
-import { applyFlaws, cutsOf, cutSlack, finishedMask, flawCut, SHAPE_INFO, targetCut, type Cut } from '../core/cut';
+import { applyFlaws, cutsOf, cutSide, cutSlack, finishedMask, finishedShapeMask, flawCut, targetCut, type Cut } from '../core/cut';
 import { decodeCoverage } from '../core/polish';
 import { buildShell } from '../core/shell';
 import type { Shape, Species, Stone } from '../core/types';
@@ -146,10 +146,13 @@ export function renderWorkpiece(o: WorkpieceOpts): ImageData {
   const sin = Math.sin(o.rotation);
   const out = new ImageData(o.w, o.h);
   const mat = new Uint8Array(o.w * o.h); // 1 material, 2 inside rough but cut away
-  const lit = cuts.map((c) => {
-    const a = Math.atan2(c.ny, c.nx) + o.rotation;
-    return Math.cos(a) * LIGHT.x + Math.sin(a) * LIGHT.y;
-  });
+  // light on each cut face (a notch has two planes)
+  const lit = cuts.map((c) =>
+    [c, c.alt ?? c].map((p) => {
+      const a = Math.atan2(p.ny, p.nx) + o.rotation;
+      return Math.cos(a) * LIGHT.x + Math.sin(a) * LIGHT.y;
+    }),
+  );
   for (let y = 0; y < o.h; y++)
     for (let x = 0; x < o.w; x++) {
       const i = y * o.w + x;
@@ -179,7 +182,7 @@ export function renderWorkpiece(o: WorkpieceOpts): ImageData {
       let c = get(rough, ri);
       if (which >= 0 && minSlack < 1.6) {
         const cut = cuts[which]!;
-        const b = lit[which]!;
+        const b = lit[which]![cutSide(cut, lx, ly)]!;
         let tone = 2 + Math.max(0, Math.min(3, Math.round(((b + 1) / 2) * 3)));
         if (cut.red) {
           tone = Math.max(1, tone - 1);
@@ -253,11 +256,11 @@ export function renderPolish(stone: Stone, glint: number): ImageData {
   }
   if (passes >= 3 && glint > 0) {
     // twinkling glints on the table and crown when fully polished
-    const rin = SHAPE_INFO[shape].rinWork;
+    const { rx, ry } = halfExtent(shape);
     const spots = [
-      [GEM_CENTER.x - rin * 0.3, GEM_CENTER.y - rin * 0.3],
-      [GEM_CENTER.x + rin * 0.45, GEM_CENTER.y - rin * 0.1],
-      [GEM_CENTER.x - rin * 0.1, GEM_CENTER.y + rin * 0.45],
+      [GEM_CENTER.x - rx * 0.3, GEM_CENTER.y - ry * 0.3],
+      [GEM_CENTER.x + rx * 0.45, GEM_CENTER.y - ry * 0.1],
+      [GEM_CENTER.x - rx * 0.1, GEM_CENTER.y + ry * 0.45],
     ];
     spots.forEach(([sx, sy], k) => {
       const phase = (glint + k / 3) % 1;
@@ -277,6 +280,25 @@ export function renderPolish(stone: Stone, glint: number): ImageData {
   return out;
 }
 
+const extents = new Map<Shape, { rx: number; ry: number }>();
+/** Half width and height of a cut's finished body around the gem centre. */
+function halfExtent(shape: Shape): { rx: number; ry: number } {
+  const hit = extents.get(shape);
+  if (hit) return hit;
+  const m = finishedShapeMask(shape);
+  let rx = 0;
+  let ry = 0;
+  for (let y = 0; y < m.h; y++)
+    for (let x = 0; x < m.w; x++)
+      if (m.data[y * m.w + x]) {
+        rx = Math.max(rx, Math.abs(x - GEM_CENTER.x) - 1);
+        ry = Math.max(ry, Math.abs(y - GEM_CENTER.y) - 1);
+      }
+  const e = { rx, ry };
+  extents.set(shape, e);
+  return e;
+}
+
 // ------------------------------------------------------------------ icons
 
 const iconCache = new Map<string, ImageData>();
@@ -287,12 +309,11 @@ function flawedIcon(species: Species, shape: Shape, facets: Stone['cut']['facets
   const hit = iconCache.get(key);
   if (hit) return hit;
   const base = pixels(`gem_${shape}_${species}`);
-  const rin = SHAPE_INFO[shape].rinIcon;
   const alpha = new Uint8Array(base.width * base.height);
   for (let i = 0; i < alpha.length; i++) alpha[i] = base.data[i * 4 + 3]! > 0 ? 1 : 0;
   const fm = applyFlaws(
     { w: base.width, h: base.height, data: alpha },
-    reds.map((f) => flawCut(shape, f, rin)),
+    reds.map((f) => flawCut(shape, f, true)),
     ICON_CENTER.x,
     ICON_CENTER.y,
   );

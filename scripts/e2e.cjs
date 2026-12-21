@@ -111,7 +111,12 @@ const S = (page) => page.evaluate(() => JSON.parse(JSON.stringify(window.facetfa
 const stoneOf = async (page, id) => (await S(page)).stones[id];
 const scoreOf = (stone) => Math.max(0, Math.min(stone.maxScore, stone.maxScore - stone.damage.reduce((a, d) => a + d.amount, 0)));
 const gradeOf = (s) => (s >= 95 ? 'S' : s >= 85 ? 'A' : s >= 70 ? 'B' : s >= 55 ? 'C' : s >= 40 ? 'D' : 'F');
-const BASE_COINS = { amethyst: 100, emerald: 180, sapphire: 260, ruby: 320 };
+const BASE_COINS = {
+  agate: 60, turquoise: 90, amethyst: 100, lapis: 110, garnet: 120, topaz: 140,
+  aquamarine: 160, emerald: 180, opal: 220, sapphire: 260, ruby: 320, diamond: 400,
+};
+const SPECIES_NAME = /ruby|sapphire|emerald|amethyst|diamond|topaz|garnet|aquamarine|opal|turquoise|agate|lapis/i;
+const CUT_COUNT = 15;
 const sellPrice = (sp, score) => Math.round(BASE_COINS[sp] * (0.25 + 1.75 * (score / 100) ** 2));
 
 async function go(page, input, view, mobile) {
@@ -285,7 +290,7 @@ async function smash(page, input, id, { mobile, label, gemHits, retapSame }) {
   await sleep(150);
   let cls = await classifyAll(page, id);
   check(cls.filter((c) => c.kind === 'gem').length === 0, 'no crystal is visible before the first hit');
-  check(!(await page.locator('.stone-name').textContent()).match(/ruby|sapphire|emerald|amethyst/i), 'species is hidden while sealed');
+  check(!(await page.locator('.stone-name').textContent()).match(SPECIES_NAME), 'species is hidden while sealed');
   await shot(page, `${label}-smash-sealed`);
   const count = await page.evaluate((id) => window.facetfall.probe.patchCount(id), id);
   check(count >= 8 && count <= 12, `shell has about 10 patches (${count})`);
@@ -336,7 +341,7 @@ async function smash(page, input, id, { mobile, label, gemHits, retapSame }) {
   check(after.shell.removed.length === 1 && after.shell.removed[0] === first, `one rock tap removes exactly that patch (${after.shell.removed})`);
   check(scoreOf(after) === score0, 'rock tap costs nothing');
   cls = await classifyAll(page, id);
-  check((await page.locator('.stone-name').textContent()).match(/ruby|sapphire|emerald|amethyst/i), 'species revealed once the shell opens');
+  check((await page.locator('.stone-name').textContent()).match(SPECIES_NAME), 'species revealed once the shell opens');
   if (retapSame) {
     // the pixel just exposed under the strike, if it is gem, must now hurt
     const c = await page.evaluate(({ id, x, y }) => window.facetfall.probe.classify(id, x, y), { id, x: t.x, y: t.y });
@@ -431,8 +436,9 @@ async function layoutCheck(page, what) {
   const bad = await page.evaluate(() => {
     const stage = document.querySelector('.stage').getBoundingClientRect();
     const out = [];
-    for (const el of document.querySelectorAll('.stage button, .stage canvas, .stage .bar, .stage .rows')) {
+    for (const el of document.querySelectorAll('.stage button, .stage canvas, .stage .bar, .stage .rows, .stage .shape-picker')) {
       if (el.closest('.rows') && !el.classList.contains('rows')) continue; // scrolls inside the list
+      if (el.closest('.shape-picker') && !el.classList.contains('shape-picker')) continue; // the phone's cut strip scrolls sideways
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       if (getComputedStyle(el).visibility === 'hidden') continue;
@@ -447,20 +453,23 @@ async function layoutCheck(page, what) {
   section = prev;
 }
 
-async function cut(page, input, id, { label, shapeIndex, plan, mobile }) {
+async function cut(page, input, id, { label, shape, plan, mobile }) {
   section = `${label} cut`;
   await sleep(150);
-  check((await page.locator('.shape-card').count()) === 3, 'three shape previews offered');
+  check((await page.locator('.shape-card').count()) === CUT_COUNT, `${CUT_COUNT} cut previews offered`);
   await shot(page, `${label}-cut-pick`);
   // pressing before a shape is chosen does nothing
   let hb = await holdButton(page);
   await input.hold(hb.x, hb.y, 100);
   check((await stoneOf(page, id)).cut.facets.length === 0, 'no facet without a shape');
-  await tapLocator(page, input, page.locator('.shape-card').nth(shapeIndex));
+  const card = page.locator(`.shape-card[data-shape="${shape}"]`);
+  await tapLocator(page, input, card);
   await sleep(100);
   let s = await stoneOf(page, id);
-  const n = { square: 4, hexagon: 6, octagon: 8 }[s.cut.shape];
-  check(!!s.cut.shape, `shape chosen: ${s.cut.shape} (${n} facets)`);
+  const n = Number(/(\d+) facets/.exec((await card.getAttribute('aria-label')) ?? '')?.[1]);
+  check(s.cut.shape === shape && n >= 4, `shape chosen: ${s.cut.shape} (${n} facets)`);
+  check((await card.getAttribute('aria-pressed')) === 'true', 'the chosen cut is marked pressed');
+  check((await page.locator('.facet-pips > *').count()) === n, 'one pip per facet');
   const score0 = scoreOf(s);
   let reds = 0;
   for (let i = 0; i < n; i++) {
@@ -857,7 +866,7 @@ async function desktopRun(browser) {
   const afterSmash = await smash(page, input, id, { mobile: false, label, gemHits: 1, retapSame: false });
   section = 'desktop smash';
   check(afterSmash === 85, `one exposed-gem hit → 85/A (${afterSmash})`);
-  const afterCut = await cut(page, input, id, { label, shapeIndex: 1, mobile: false, plan: ['instant', 'off-button', 'cancel-then-green', 'early', 'green', 'green'] });
+  const afterCut = await cut(page, input, id, { label, shape: 'heart', mobile: false, plan: ['instant', 'off-button', 'cancel-then-green', 'early', 'green', 'green'] });
   section = 'desktop cut';
   check(afterCut === 77 && gradeOf(afterCut) === 'B', `two red facets → 77/B (${afterCut})`);
   const final = await polish(page, input, id, { label, regressions: 2 });
@@ -987,7 +996,7 @@ async function mobileRun(browser) {
   const id = await mine(page, input, { taps: 45, mobile: true, label });
   await tapLocator(page, input, page.locator('.reward button', { hasText: 'Smash' }));
   await smash(page, input, id, { mobile: true, label, gemHits: 1, retapSame: true });
-  await cut(page, input, id, { label, shapeIndex: 0, mobile: true, plan: ['green', 'two-finger', 'off-button', 'leave-then-green'] });
+  await cut(page, input, id, { label, shape: 'pear', mobile: true, plan: ['green', 'two-finger', 'off-button', 'leave-then-green'] });
   const score = await polish(page, input, id, { label, regressions: 0 });
   section = 'mobile keep';
   await page.waitForSelector('.finish-panel:not([hidden])');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/core/balance';
-import { finishedMask, greenZone, isGreen, markerStep, SHAPE_INFO } from '../src/core/cut';
+import { edgeAngle, edgeDistance, facetOutcome, finishedMask, greenZone, isGreen, markerStep, SHAPE_INFO } from '../src/core/cut';
 import { HoldController } from '../src/core/hold';
 import { SHAPES } from '../src/core/types';
 import { mineStone, newGame, openShell } from './helpers';
@@ -91,6 +91,37 @@ describe('cutting a gem', () => {
     let diff = 0;
     for (let i = 0; i < clean.length; i++) if ((flawed[i]! > 0) !== (clean[i]! > 0) || flawed[i] === 2) diff++;
     expect(diff).toBeGreaterThan(4);
+  });
+
+  it('every facet of every cut can leave a visible red flaw', () => {
+    const zone = { start: 12, end: 17 };
+    for (const shape of SHAPES) {
+      const clean = finishedMask(shape, []);
+      for (let edge = 0; edge < SHAPE_INFO[shape].facets; edge++)
+        for (const step of [0, 11, 18, 29]) {
+          const flawed = finishedMask(shape, [facetOutcome(edge, step, zone)]);
+          let changed = 0;
+          for (let i = 0; i < clean.length; i++) if ((flawed[i]! > 0) !== (clean[i]! > 0) || flawed[i] === 2) changed++;
+          expect(changed, `${shape} facet ${edge} step ${step}`).toBeGreaterThan(0);
+        }
+    }
+  });
+
+  it('cut order walks around the gem, and only the heart has a notch', () => {
+    for (const shape of SHAPES) {
+      const n = SHAPE_INFO[shape].facets;
+      expect(n).toBeGreaterThanOrEqual(4);
+      for (let e = 0; e < n; e++) {
+        expect(Number.isFinite(edgeAngle(shape, e))).toBe(true);
+        expect(edgeDistance(shape, e)).toBeGreaterThan(3);
+        expect(edgeDistance(shape, e)).toBeLessThan(12);
+      }
+    }
+    // the heart's notch is the first facet and cuts down from the top
+    expect(edgeAngle('heart', 0)).toBeCloseTo(-Math.PI / 2);
+    expect(SHAPE_INFO.round.facets).toBe(12);
+    expect(SHAPE_INFO.princess.facets).toBe(4);
+    expect(SHAPE_INFO.octagon.facets).toBe(8);
   });
 
   it('locks the shape choice on the first committed facet', () => {

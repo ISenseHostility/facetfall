@@ -53,17 +53,33 @@ the first time; *≡ → Show tips again* brings the tips back.
 | View | What you do | Input |
 |---|---|---|
 | **Mine** | Tap the rock wall as fast as you can. Only presses from the last 10 seconds count, and 70 live taps fill the meter. **Extract** unlocks 10 s after your first press and turns the live count into one sealed stone. | One press = one tap (mouse button, finger or pen). Holding, dragging and presses off the rock add nothing. |
-| **Smash** | Tap a piece of shell to knock that whole patch off. Hitting gem that is already exposed costs **−5**. Tapping empty space does nothing. The species shows once the shell starts to open. | Tap / click |
-| **Cut** | Pick square (4 facets), hexagon (6) or octagon (8). The shape locks on the first facet. Press and hold: the marker sweeps along the bar. Release on green for a clean facet; release on red and the facet is rough (**−4**). There are no retries. | Hold the button, or hold Space or Enter. You may slide off the button before letting go. |
+| **Smash** | Tap a piece of shell to knock that whole patch off. Hitting gem that is already exposed costs **−5**. Tapping empty space does nothing. The species shows once the shell starts to open. Each species has its own rough crystal shape, so you can tell them apart without relying on colour. | Tap / click |
+| **Cut** | Pick one of 15 cuts (the number of facets is in brackets): round brilliant (12), oval (12), princess (4), cushion (12), radiant (8), emerald cut (8), asscher (8), baguette (4), pear (10), heart (10), cabochon (10), marquise (8), square (4), hexagon (6) or octagon (8). The cut locks on the first facet. Press and hold: the marker sweeps along the bar. Release on green for a clean facet; release on red and the facet is rough (**−4**). There are no retries. | Hold the button, or hold Space or Enter. You may slide off the button before letting go. |
 | **Polish** | Rub back and forth or in circles over the gem. Each pass needs about six gem widths of real movement. When a pass is done, pick the next finer pad yourself: 400 Coarse → 1000 Medium → 3000 Fine. Going back to a coarser pad resets all polish to dull and costs **−2, −4, −6…** for the 1st, 2nd, 3rd backward switch. | Press and drag on the gem |
 | **Market** | Buy finished gems from the merchant or sell your own. Every offer shows species, shape, score, grade and the exact price. | Tap |
 | **Collection** | Kept and bought gems, 12 per page, with the full history of each and a Sell button. | Tap |
 
 **Grades:** S 95–100, A 85–94, B 70–84, C 55–69, D 40–54, F 0–39.
 
+**Species:** 12, each equally likely from the wall. The cut does not change the price.
+
+| Species | Rough crystal | Base price |
+|---|---|---|
+| Agate | sliced nodule with bands (flat base, domed top) | 60 |
+| Turquoise | lumpy nugget with dark veins | 90 |
+| Amethyst | crystal point | 100 |
+| Lapis lazuli | blocky chunk with gold flecks | 110 |
+| Garnet | round, many-faced ball | 120 |
+| Topaz | leaning prism with a chisel point | 140 |
+| Aquamarine | slanted prism with flat ends | 160 |
+| Emerald | upright prism column | 180 |
+| Opal | smooth bean with flashes of colour | 220 |
+| Sapphire | lying hexagonal barrel | 260 |
+| Ruby | flat trigonal tablet | 320 |
+| Diamond | octahedron | 400 |
+
 **Prices:** `sell = round(base × (0.25 + 1.75 × (score/100)²))` and
-`buy = ceil(sell × 1.20)`. Base prices: amethyst 100, emerald 180, sapphire 260,
-ruby 320. Market, Collection and Polish all use this one function.
+`buy = ceil(sell × 1.20)`. Market, Collection and Polish all use this one function.
 
 Worked example: 63 live taps give 90/A. One gem hit gives 85/A. Two red facets
 give 77/B. Two backward grit changes give 71/B. That ruby sells for 362.
@@ -112,10 +128,18 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
 - `art-src/facetfall_assets.py` copies the handoff art. It then builds:
   - both wall faces (152×104 and 75×116)
   - the sealed stone icon (`geode chip=False`)
-  - four shell variants
-  - rough, workpiece and finished art for every shape × species, using the `GEMS` palettes from `items.py`
+  - four shell variants (`crystals.shell_geode`, the `items.geode` style at a larger size so every
+    rough shape fits)
+  - a rough crystal per species (`art-src/crystals.py`: shape, facet shading, palette and surface
+    pattern; the original four use the `GEMS` palettes from `items.py`)
+  - the 15 cuts (`art-src/gemcuts.py`: facet planes, cutting order, finished-gem shading)
+  - two finished-gem atlases, `gems_icon.png` and `gems_work.png`: one 32×32 cell per
+    species (row) and cut (column)
+  - the cut geometry in `src/generated/masks.ts`, which the game uses to cut and to draw flaws
   - the grit pads
   - pixel masks that match the PNGs exactly, so hit tests use the same pixels you see
+- The script checks that every rough fits inside every shell and holds every cut, and that each
+  cut's outline is the same for all species.
 - Regenerating is deterministic. Running it on this tree reproduces the committed files byte for byte.
 - The original design handoff is kept untouched in `design/gem-game-design/`
   (DESIGN.md, reference screenshots, source art).
@@ -124,7 +148,7 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
 
 ```sh
 npm run typecheck  # strict TypeScript
-npm test           # Vitest: rules, saves, assets (59 tests)
+npm test           # Vitest: rules, saves, assets (76 tests)
 npm run build && npm run e2e   # browser play-through
 ```
 
@@ -133,17 +157,20 @@ npm run build && npm run e2e   # browser play-through
 - **Mining:** a tap at 0 ms expires at exactly 10 000 ms; a tap at 1 ms still counts then; an
   empty window cannot extract; taps cannot be reused.
 - **Smash:** rock, gem and empty pixels classify correctly; patch sizes; save and reload of a half-open shell.
-- **Cut:** 4/6/8 releases per shape; green edges; red misses; cancel; duplicate releases.
+- **Cut:** one release per facet for all 15 cuts; green edges; red misses leave a visible flaw on every
+  facet of every cut; cancel; duplicate releases.
 - **Polish:** stationary rubbing gives nothing; grit skipping is blocked; repeated regressions;
   save recovery; completion; a perfect run keeps the ceiling.
 - **Market:** pricing; insufficient funds; buy then sell; double trades.
 - **Full example:** 63 taps → 90/A → 85/A → 77/B → 71/B → ruby sells for 362, with one wallet credit.
-- **Assets:** masks equal the PNG alpha, and the wall has no geode or gem colours.
+- **Assets:** masks equal the PNG alpha (atlas cells included); clean facets carve exactly the shipped
+  outline of every cut; every rough holds every cut; the wall has no geode or gem colours.
 
 **`npm run e2e`** ([`scripts/e2e.cjs`](scripts/e2e.cjs)) plays the whole game in Chromium:
 
-- **Desktop:** 1280×800 with a mouse, following the worked example above exactly.
-- **Phone:** 390×844 with touch, including two-finger and slide-off releases.
+- **Desktop:** 1280×800 with a mouse, following the worked example above exactly (heart cut).
+- **Phone:** 390×844 with touch, including two-finger and slide-off releases (pear cut, picked from
+  the sideways-scrolling cut strip).
 - **Reduced motion:** a short extra run.
 - **Inputs are real** pointer and touch events. The page's `window.facetfall` handle is used only to
   read state and to choose where to aim.

@@ -1,51 +1,75 @@
 import { BALANCE } from './balance';
 import { decodeMask, type Mask } from './masks';
 import { hashUnit } from './rng';
-import { GEMW, GEM_CENTER, SHAPE_GEOMETRY } from '../generated/masks';
+import { CUT_GEOMETRY, GEMW, GEM_CENTER, type CutGeometry } from '../generated/masks';
 import type { FacetResult, Shape } from './types';
 
 export interface ShapeInfo {
   label: string;
   facets: number;
-  /** Inradius of the finished outline at workpiece and icon size (native px). */
+  /** Smallest facet distance from the centre at workpiece and icon size (native px). */
   rinWork: number;
   rinIcon: number;
   blurb: string;
 }
 
-export const SHAPE_INFO: Record<Shape, ShapeInfo> = {
-  square: {
-    label: 'Square',
-    facets: SHAPE_GEOMETRY.square.n,
-    rinWork: SHAPE_GEOMETRY.square.rinWork,
-    rinIcon: SHAPE_GEOMETRY.square.rinIcon,
-    blurb: 'Step cut. 4 facets.',
-  },
-  hexagon: {
-    label: 'Hexagon',
-    facets: SHAPE_GEOMETRY.hexagon.n,
-    rinWork: SHAPE_GEOMETRY.hexagon.rinWork,
-    rinIcon: SHAPE_GEOMETRY.hexagon.rinIcon,
-    blurb: 'Six-sided crown. 6 facets.',
-  },
-  octagon: {
-    label: 'Octagon',
-    facets: SHAPE_GEOMETRY.octagon.n,
-    rinWork: SHAPE_GEOMETRY.octagon.rinWork,
-    rinIcon: SHAPE_GEOMETRY.octagon.rinIcon,
-    blurb: 'Classic eight-sided. 8 facets.',
-  },
+const TEXT: Record<Shape, { label: string; blurb: string }> = {
+  round: { label: 'Round brilliant', blurb: 'Round and full of sparkle.' },
+  oval: { label: 'Oval', blurb: 'A stretched round brilliant.' },
+  princess: { label: 'Princess', blurb: 'Square, with a brilliant crown.' },
+  cushion: { label: 'Cushion', blurb: 'Square with soft, rounded corners.' },
+  radiant: { label: 'Radiant', blurb: 'Trimmed corners, brilliant crown.' },
+  step: { label: 'Emerald cut', blurb: 'Long steps and trimmed corners.' },
+  asscher: { label: 'Asscher', blurb: 'Square steps, wide trimmed corners.' },
+  baguette: { label: 'Baguette', blurb: 'A slim bar of long steps.' },
+  pear: { label: 'Pear', blurb: 'A teardrop: round below, a point above.' },
+  heart: { label: 'Heart', blurb: 'Two lobes, a point and a notch.' },
+  cabochon: { label: 'Cabochon', blurb: 'A smooth polished dome.' },
+  marquise: { label: 'Marquise', blurb: 'A boat shape, pointed at both ends.' },
+  square: { label: 'Square', blurb: 'A plain square of steps.' },
+  hexagon: { label: 'Hexagon', blurb: 'A six-sided crown.' },
+  octagon: { label: 'Octagon', blurb: 'The classic eight-sided cut.' },
 };
+
+function geo(shape: Shape): CutGeometry {
+  return CUT_GEOMETRY[shape]!;
+}
+
+export const SHAPE_INFO = Object.fromEntries(
+  (Object.keys(TEXT) as Shape[]).map((sh) => {
+    const g = geo(sh);
+    const info: ShapeInfo = {
+      ...TEXT[sh],
+      facets: g.regular || g.facets.length,
+      rinWork: g.rinWork,
+      rinIcon: g.rinIcon,
+    };
+    return [sh, info];
+  }),
+) as Record<Shape, ShapeInfo>;
 
 export const CENTER = GEM_CENTER;
 
 /**
- * Facets are cut in order around the stone. Edge i's outward normal points at
- * -90deg + i * 360/N (image coordinates, y down), so facet 1 is the top edge.
+ * Facets are cut in order around the stone, starting at the top. For the regular
+ * cuts edge i's outward normal points at -90deg + i * 360/N (image coordinates,
+ * y down); every other cut lists its own normals. The heart's notch counts as
+ * pointing straight up.
  */
 export function edgeAngle(shape: Shape, edge: number): number {
-  const n = SHAPE_INFO[shape].facets;
-  return -Math.PI / 2 + (edge * 2 * Math.PI) / n;
+  const g = geo(shape);
+  if (g.regular) return -Math.PI / 2 + (edge * 2 * Math.PI) / g.regular;
+  const f = g.facets[edge];
+  return f ? f[0] : -Math.PI / 2;
+}
+
+/** Distance of facet `edge` from the centre (native px); for the notch, the depth of its point. */
+export function edgeDistance(shape: Shape, edge: number, icon = false): number {
+  const g = geo(shape);
+  if (g.regular) return icon ? g.rinIcon : g.rinWork;
+  const f = g.facets[edge];
+  const d = f ? f[1] : g.notch!.apex;
+  return icon ? d * g.iconScale : d;
 }
 
 /** Rotation that brings edge `edge` up under the fixed cutting guide. */
@@ -91,57 +115,91 @@ export function facetOutcome(edge: number, step: number, zone: Zone): FacetResul
   return { edge, step, zoneStart: zone.start, zoneEnd: zone.end, green: false, tilt, depth };
 }
 
-/** A straight cut: keep points with (q - c) . n <= d (+ jag along a rough red edge). */
-export interface Cut {
+/** A straight line. Material is kept where (q - c) . n <= d (+ jag along a rough red edge). */
+export interface Plane {
   nx: number;
   ny: number;
   tx: number;
   ty: number;
   d: number;
+}
+
+/**
+ * One facet's cut: a plane, or for a notch two planes (material is kept when it is
+ * inside either, so only the V between them is removed).
+ */
+export interface Cut extends Plane {
   red: boolean;
   edge: number;
   step: number;
+  alt?: Plane;
 }
 
-export function targetCut(shape: Shape, edge: number, rin = SHAPE_INFO[shape].rinWork): Cut {
-  const a = edgeAngle(shape, edge);
-  return { nx: Math.cos(a), ny: Math.sin(a), tx: -Math.sin(a), ty: Math.cos(a), d: rin, red: false, edge, step: -1 };
+function plane(a: number, d: number): Plane {
+  return { nx: Math.cos(a), ny: Math.sin(a), tx: -Math.sin(a), ty: Math.cos(a), d };
+}
+
+function makeCut(shape: Shape, edge: number, icon: boolean, tilt: number, depth: number, red: boolean, step: number): Cut {
+  const g = geo(shape);
+  const scale = icon ? (g.regular ? g.rinIcon / g.rinWork : g.iconScale) : 1;
+  const notch = !g.regular && !g.facets[edge] ? g.notch : null;
+  if (notch) {
+    const [aa, da] = notch.a;
+    const [ab, db] = notch.b;
+    return {
+      ...plane(aa + tilt, da * scale - depth * scale),
+      alt: plane(ab + tilt, db * scale - depth * scale),
+      red,
+      edge,
+      step,
+    };
+  }
+  const d = edgeDistance(shape, edge, icon);
+  return { ...plane(edgeAngle(shape, edge) + tilt, red ? d - depth * scale : d), red, edge, step };
+}
+
+/** The cut a clean facet makes. `icon` gives it at icon size (centred on ICON_CENTER). */
+export function targetCut(shape: Shape, edge: number, icon = false): Cut {
+  return makeCut(shape, edge, icon, 0, 0, false, -1);
 }
 
 /** The extra, tilted, too-deep cut a red release leaves behind. */
-export function flawCut(shape: Shape, f: FacetResult, rin = SHAPE_INFO[shape].rinWork): Cut {
-  const a = edgeAngle(shape, f.edge) + f.tilt;
-  const scale = rin / SHAPE_INFO[shape].rinWork;
-  return {
-    nx: Math.cos(a),
-    ny: Math.sin(a),
-    tx: -Math.sin(a),
-    ty: Math.cos(a),
-    d: rin - f.depth * scale,
-    red: true,
-    edge: f.edge,
-    step: f.step,
-  };
+export function flawCut(shape: Shape, f: FacetResult, icon = false): Cut {
+  return makeCut(shape, f.edge, icon, f.tilt, f.depth, true, f.step);
 }
 
 /** All cuts committed so far (target cut for every facet, plus a flaw cut for each red one). */
-export function cutsOf(shape: Shape, facets: readonly FacetResult[], rin?: number): Cut[] {
+export function cutsOf(shape: Shape, facets: readonly FacetResult[], icon = false): Cut[] {
   const out: Cut[] = [];
   for (const f of facets) {
-    out.push(targetCut(shape, f.edge, rin));
-    if (!f.green) out.push(flawCut(shape, f, rin));
+    out.push(targetCut(shape, f.edge, icon));
+    if (!f.green) out.push(flawCut(shape, f, icon));
   }
   return out;
 }
 
+function planeSlack(p: Plane, red: boolean, edge: number, step: number, salt: number, dx: number, dy: number): number {
+  let jag = 0;
+  if (red) {
+    const t = Math.round(dx * p.tx + dy * p.ty);
+    jag = (hashUnit(edge, step, t, salt) - 0.5) * 0.8;
+  }
+  return p.d + jag - (dx * p.nx + dy * p.ny);
+}
+
 /** Signed slack of point (dx, dy) relative to the centre: >= 0 means material is kept. */
 export function cutSlack(c: Cut, dx: number, dy: number): number {
-  let jag = 0;
-  if (c.red) {
-    const t = Math.round(dx * c.tx + dy * c.ty);
-    jag = (hashUnit(c.edge, c.step, t, 0x7a9) - 0.5) * 0.8;
-  }
-  return c.d + jag - (dx * c.nx + dy * c.ny);
+  const s = planeSlack(c, c.red, c.edge, c.step, 0x7a9, dx, dy);
+  if (!c.alt) return s;
+  return Math.max(s, planeSlack(c.alt, c.red, c.edge, c.step, 0x7b3, dx, dy));
+}
+
+/** For a notch: which of its two planes a kept point sits against (0 main, 1 alt). */
+export function cutSide(c: Cut, dx: number, dy: number): 0 | 1 {
+  if (!c.alt) return 0;
+  return planeSlack(c, c.red, c.edge, c.step, 0x7a9, dx, dy) >= planeSlack(c.alt, c.red, c.edge, c.step, 0x7b3, dx, dy)
+    ? 0
+    : 1;
 }
 
 export function insideCuts(cuts: readonly Cut[], dx: number, dy: number): boolean {

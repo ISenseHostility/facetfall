@@ -50,7 +50,10 @@ export const BALANCE = {
   },
   market: {
     startCoins: 500,
-    base: { amethyst: 100, emerald: 180, sapphire: 260, ruby: 320 },
+    base: {
+      agate: 60, turquoise: 90, amethyst: 100, lapis: 110, garnet: 120, topaz: 140,
+      aquamarine: 160, emerald: 180, opal: 220, sapphire: 260, ruby: 320, diamond: 400,
+    },
     sellFloor: 0.25,
     sellCurve: 1.75,
     buyMarkup: 1.2,
