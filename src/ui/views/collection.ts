@@ -5,7 +5,7 @@ import { stoneIcon } from '../art';
 import { clear, h } from '../dom';
 import { play } from '../sound';
 import { button, coin, gradeClass, label, panel } from '../widgets';
-import { originText, shapeName, speciesName } from './names';
+import { idTag, originText, shapeName, speciesName } from './names';
 
 export class CollectionView implements View {
   readonly id = 'collection' as const;
@@ -100,7 +100,7 @@ export class CollectionView implements View {
             'div',
             { class: 'detail-text' },
             h('div', { class: 'detail-title' }, `✓ Sold · ${speciesName(stone.species, true)}`),
-            h('div', { class: 'detail-sub' }, `${stone.id} went to the merchant.`),
+            h('div', { class: 'detail-sub' }, idTag(stone.id), ' went to the merchant.'),
             h('div', { class: 'detail-foot' }, coin(coins, 'big'), h('button', { class: 'btn btn-dark', type: 'button', disabled: true }, '✓ Sold')),
             h('p', null, items.length ? 'Pick another gem from the grid.' : 'Your showcase is empty now.'),
           ),
@@ -140,18 +140,21 @@ export class CollectionView implements View {
       } else this.app.toast(r.message, 'bad');
     });
     const mined = s.origin === 'mined';
+    const losses = (['smash', 'cut', 'polish'] as const)
+      .filter((k) => bd.byStage[k] > 0)
+      .map((k) => `${k} −${bd.byStage[k]}`)
+      .join(' · ');
     return h(
       'div',
       { class: 'detail' },
       h('div', { class: 'detail-art slot' }, stoneIcon(s, 'sprite detail-sprite')),
       h('div', { class: 'detail-text' },
         h('div', { class: 'detail-title' }, `${speciesName(s.species, true)} · ${shapeName(s.cut.shape)}`),
-        h('div', { class: 'detail-sub' }, `${s.id} · ${originText(s)}`),
+        h('div', { class: 'detail-sub' }, idTag(s.id), ` · ${originText(s)}`),
         row('Score', h('span', null, h('b', { class: 'num' }, `${q.score}`), ` / ${s.maxScore} `, h('span', { class: gradeClass(q.grade) }, q.grade))),
         row('Mining potential', mined && s.miningTaps !== null ? `${s.miningTaps} live taps → ${s.maxScore}` : 'Unknown (bought)'),
-        mined ? row('Lost at smash / cut / polish', `−${bd.byStage.smash} / −${bd.byStage.cut} / −${bd.byStage.polish}`, bd.byStage.smash + bd.byStage.cut + bd.byStage.polish ? 'bad' : '') : null,
+        mined ? row('Losses', losses || 'none', losses ? 'bad' : '') : null,
         row('Facets', `${s.cut.facets.filter((f) => f.green).length} clean of ${s.cut.facets.length}`),
-        row('Shine', '100%'),
         h('div', { class: 'detail-foot' }, coin(q.sell, 'big'), sellBtn),
       ),
     );

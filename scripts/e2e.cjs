@@ -844,7 +844,7 @@ async function desktopRun(browser) {
   section = 'desktop sale';
   const finishSell = await page.locator('.finish-panel button', { hasText: 'Sell' }).textContent();
   check(finishSell.includes('362'), `finish panel offers ${finishSell.trim()}`);
-  check((await page.locator('.value-line').textContent()).includes('362'), 'side panel value 362');
+  check((await page.locator('.finish-panel').textContent()).includes('Value') && (await page.locator('.finish-panel .bd-row.total').last().textContent()).includes('362'), 'finish card value 362');
   await go(page, input, 'market', false);
   await tapLocator(page, input, page.locator('.chip').nth(1));
   await sleep(100);
@@ -866,7 +866,27 @@ async function desktopRun(browser) {
   check(st.coins === coins0 + 362, 'credit survives reload');
 
   await marketChecks(page, input, { label, mobile: false });
-  for (const v of ['mine', 'smash', 'cut', 'polish', 'collection']) {
+  // buy one to keep, and look at it in the collection
+  section = 'desktop collection';
+  await sleep(700);
+  await tapLocator(page, input, page.locator('.chip').first());
+  await sleep(100);
+  const offers = page.locator('.rows .row:not(.traded)');
+  let pickId = null;
+  for (let i = 0; i < (await offers.count()); i++) {
+    if (await offers.nth(i).locator('.trade-btn').isDisabled()) continue;
+    pickId = await offers.nth(i).getAttribute('data-id');
+    await tapLocator(page, input, offers.nth(i).locator('.trade-btn'));
+    break;
+  }
+  await sleep(200);
+  await go(page, input, 'collection', false);
+  const bought = (await S(page)).stones[pickId];
+  check(!!bought && bought.owner === 'player' && bought.disposition === 'kept', 'a bought gem is kept in the collection');
+  const det = await page.locator('.detail-panel').textContent();
+  check(/bought/i.test(det) && det.includes(String(sellPrice(bought.species, scoreOf(bought)))), 'collection detail marks it as bought and quotes the market price');
+  await shot(page, `${label}-collection`);
+  for (const v of ['mine', 'smash', 'cut', 'polish']) {
     await go(page, input, v, false);
     await shot(page, `${label}-empty-${v}`);
   }

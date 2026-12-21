@@ -7,6 +7,7 @@ import { ctx2d, img } from '../assets';
 import { stoneIcon } from '../art';
 import { clear, h, setText } from '../dom';
 import { play } from '../sound';
+import { idTag } from './names';
 import { Bar, button, gradeClass, label, panel } from '../widgets';
 
 interface Impact {
@@ -210,7 +211,7 @@ export class MineView implements View {
       h('div', { class: 'reward-title label' }, '+1 Sealed stone'),
       stoneIcon(s, 'sprite reward-icon'),
       h('div', { class: 'reward-line' }, `${r.live} live taps → ceiling `, h('b', { class: 'num' }, String(s.maxScore)), ' ', h('span', { class: gradeClass(gradeOf(s.maxScore)) }, gradeOf(s.maxScore))),
-      h('div', { class: 'reward-id' }, `Stone ${s.id}`),
+      h('div', { class: 'reward-id' }, 'Stone ', idTag(s.id)),
       h(
         'div',
         { class: 'btn-row' },

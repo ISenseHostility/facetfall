@@ -5,7 +5,7 @@ import { stoneIcon } from '../art';
 import { clear, h } from '../dom';
 import { play } from '../sound';
 import { button, coin, gradeClass, label, panel } from '../widgets';
-import { originText, shapeName, speciesName } from './names';
+import { idTag, originText, shapeName, speciesName } from './names';
 
 type Tab = 'buy' | 'sell';
 
@@ -110,7 +110,7 @@ export class MarketView implements View {
     return h(
       'div',
       { class: 'row traded', 'data-id': s.id },
-      h('div', { class: 'c-item' }, stoneIcon(s, 'sprite icon-2x'), h('div', { class: 'item-text' }, h('div', { class: 'item-name' }, speciesName(s.species, true)), h('div', { class: 'item-sub' }, `${shapeName(s.cut.shape)} · ${s.id}`))),
+      h('div', { class: 'c-item' }, stoneIcon(s, 'sprite icon-2x'), h('div', { class: 'item-text' }, h('div', { class: 'item-name' }, speciesName(s.species, true)), h('div', { class: 'item-sub' }, `${shapeName(s.cut.shape)} · `, idTag(s.id)))),
       h('div', { class: 'c-score' }),
       h('div', { class: 'c-price' }),
       h('div', { class: 'c-trade' }, done),
@@ -124,8 +124,8 @@ export class MarketView implements View {
     const price = buying ? q.buy : q.sell;
     const sub =
       s.owner === 'player' && s.disposition === 'pending'
-        ? `${shapeName(s.cut.shape)} · ${s.id} · fresh from polishing`
-        : `${shapeName(s.cut.shape)} · ${s.id} · ${originText(s)}`;
+        ? [`${shapeName(s.cut.shape)} · `, idTag(s.id), ' · fresh from polishing']
+        : [`${shapeName(s.cut.shape)} · `, idTag(s.id), ` · ${originText(s)}`];
     const btn = button(buying ? `Buy ${price}` : `Sell ${price}`, { kind: buying ? 'gold' : 'dark', cls: 'trade-btn' });
     if (buying) {
       if (g.state.coins < price) {
@@ -158,7 +158,7 @@ export class MarketView implements View {
     return h(
       'div',
       { class: 'row', 'data-id': s.id },
-      h('div', { class: 'c-item' }, stoneIcon(s, 'sprite icon-2x'), h('div', { class: 'item-text' }, h('div', { class: 'item-name' }, speciesName(s.species, true)), h('div', { class: 'item-sub' }, sub))),
+      h('div', { class: 'c-item' }, stoneIcon(s, 'sprite icon-2x'), h('div', { class: 'item-text' }, h('div', { class: 'item-name' }, speciesName(s.species, true)), h('div', { class: 'item-sub' }, ...sub))),
       h('div', { class: 'c-score' }, h('span', { class: 'num' }, String(q.score)), h('span', { class: gradeClass(q.grade) }, q.grade)),
       h('div', { class: 'c-price' }, coin(price)),
       h('div', { class: 'c-trade' }, btn, why),

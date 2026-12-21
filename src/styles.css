@@ -434,6 +434,14 @@ h2 {
 
 .score-nums {
   font-size: 24px;
+  white-space: nowrap;
+}
+
+.stone-id {
+  font-family: var(--label);
+  font-size: 16px;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .score-now {
@@ -508,16 +516,16 @@ h2 {
 
 .toasts {
   position: fixed;
-  left: 50%;
+  right: 20px;
   top: calc(96px + env(safe-area-inset-top));
-  transform: translateX(-50%);
   z-index: 50;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   pointer-events: none;
-  width: min(92vw, 560px);
+  width: min(92vw, 420px);
+  align-items: flex-end;
 }
 
 .toast {
@@ -1271,16 +1279,17 @@ h2 {
   line-height: 1.25;
 }
 
+/* takes the side panel's place, so the finished gem stays in view */
 .finish-panel {
-  position: absolute;
-  z-index: 8;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: min(94%, 400px);
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.mobile .finish-panel {
+  width: 100%;
 }
 
 .finish-title {
@@ -1646,6 +1655,10 @@ h2 {
 
 .mobile .toasts {
   top: calc(70px + env(safe-area-inset-top));
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
 }
 
 .mobile .view {

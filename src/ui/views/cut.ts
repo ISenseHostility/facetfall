@@ -9,7 +9,7 @@ import { blit, renderPolish, renderWorkpiece, shapePreview } from '../art';
 import { clear, h, setText } from '../dom';
 import { play } from '../sound';
 import { button, panel, ScoreLine } from '../widgets';
-import { speciesName } from './names';
+import { idTag, speciesName } from './names';
 
 type Anim = { phase: 'result' | 'rotate'; t0: number; from: number; to: number; finished: boolean } | null;
 
@@ -322,7 +322,8 @@ export class CutView implements View {
         const cls = f ? (f.green ? 'pip good' : 'pip bad') : i === s.cut.facets.length ? 'pip current' : 'pip';
         this.facetPips.appendChild(h('span', { class: cls, title: f ? (f.green ? 'clean' : 'rough') : '' }, f ? (f.green ? '✓' : '✕') : ''));
       }
-      setText(this.shapeText, `${speciesName(s.species, true)} · ${shape ? `${SHAPE_INFO[shape].label}${locked ? ' (locked)' : ''}` : 'no shape yet'} · ${s.id}`);
+      clear(this.shapeText);
+      this.shapeText.append(`${speciesName(s.species, true)} · ${shape ? `${SHAPE_INFO[shape].label}${locked ? ' (locked)' : ''}` : 'no shape yet'} · `, idTag(s.id));
       // shape picker
       clear(this.picker);
       this.picker.hidden = locked;

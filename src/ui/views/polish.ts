@@ -9,7 +9,7 @@ import { blit, renderPolish, stoneIcon } from '../art';
 import { clear, h, setText } from '../dom';
 import { play } from '../sound';
 import { Bar, button, coin, gradeClass, label, panel, ScoreLine } from '../widgets';
-import { shapeName, speciesName } from './names';
+import { idTag, shapeName, speciesName } from './names';
 
 export class PolishView implements View {
   readonly id = 'polish' as const;
@@ -324,7 +324,8 @@ export class PolishView implements View {
       clear(this.icon);
       this.icon.appendChild(stoneIcon(s, 'sprite icon-2x'));
       setText(this.name, speciesName(s.species, true));
-      setText(this.sub, `${shapeName(s.cut.shape)} · ${s.id}`);
+      clear(this.sub);
+      this.sub.append(`${shapeName(s.cut.shape)} · `, idTag(s.id));
       // pads
       clear(this.pads);
       PADS.forEach((pad, i) => {
@@ -388,6 +389,7 @@ export class PolishView implements View {
       }
       // finish panel
       this.finish.hidden = !complete;
+      this.side.hidden = complete;
       clear(this.finish);
       if (complete) this.buildFinish(s);
     }

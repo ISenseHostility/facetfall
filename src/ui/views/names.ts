@@ -1,5 +1,6 @@
 import type { Shape, Species, Stone } from '../../core/types';
 import { SHAPE_INFO } from '../../core/cut';
+import { h } from '../dom';
 
 const NAMES: Record<Species, string> = { ruby: 'Ruby', sapphire: 'Sapphire', emerald: 'Emerald', amethyst: 'Amethyst' };
 
@@ -21,4 +22,9 @@ export function stoneTitle(stone: Stone): string {
 export function originText(stone: Stone): string {
   if (stone.origin === 'mined') return stone.boughtFor ? `Mined by you · bought back for ${stone.boughtFor}` : 'Mined by you';
   return stone.boughtFor ? `Bought from the merchant for ${stone.boughtFor}` : 'Merchant stock';
+}
+
+/** A stone ID in the label face: Pixelify draws 5 like S and 8 like B. */
+export function idTag(id: string): HTMLSpanElement {
+  return h('span', { class: 'stone-id' }, id);
 }

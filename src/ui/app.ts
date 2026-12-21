@@ -277,7 +277,7 @@ export class App {
     const sym = kind === 'good' ? '✓ ' : kind === 'bad' ? '✕ ' : '';
     const el = h('div', { class: `toast toast-${kind}`, role: kind === 'bad' ? 'alert' : 'status' }, sym + text);
     this.toastBox.appendChild(el);
-    while (this.toastBox.children.length > 3) this.toastBox.firstChild?.remove();
+    while (this.toastBox.children.length > (this.layoutInfo?.mobile ? 2 : 3)) this.toastBox.firstChild?.remove();
     setTimeout(() => {
       el.classList.add('out');
       setTimeout(() => el.remove(), 300);

@@ -8,7 +8,7 @@ import { stoneIcon } from '../art';
 import { clear, h, setText } from '../dom';
 import { play } from '../sound';
 import { button, label, panel, ScoreLine } from '../widgets';
-import { speciesName } from './names';
+import { idTag, speciesName } from './names';
 
 interface Chip {
   x: number;
@@ -33,12 +33,12 @@ export class SmashView implements View {
   private empty: HTMLElement;
   private side: HTMLElement;
   private queueIcons = h('div', { class: 'queue-icons' });
-  private queueText = h('span', { class: 'queue-text' });
+  private queueText = h('span', { class: 'queue-text num' });
   private stoneName = h('div', { class: 'stone-name' });
   private stoneSub = h('div', { class: 'stone-sub' });
   private scoreLine = new ScoreLine();
   private pips = h('div', { class: 'pips' });
-  private rockText = h('span', { class: 'rock-text' });
+  private rockText = h('span', { class: 'rock-text num' });
   private actions = h('div', { class: 'btn-row actions' });
   private hint = h('p', { class: 'hint outlined' });
   private m = 6;
@@ -58,6 +58,10 @@ export class SmashView implements View {
     this.canvas = h('canvas', { class: 'stone-canvas', 'aria-label': 'Sealed stone: tap rock to break it' });
     this.ctx = ctx2d(this.canvas);
     this.hammer = h('img', { class: 'hammer', src: assetUrl('hammer'), alt: '', hidden: true });
+    this.hammer.addEventListener('animationend', () => {
+      this.hammer.hidden = true;
+      this.hammer.classList.remove('swing');
+    });
     this.pedestal = h('img', { class: 'pedestal', src: assetUrl('pedestal'), alt: '' });
     this.tip = h(
       'div',
@@ -276,7 +280,8 @@ export class SmashView implements View {
       setText(this.queueText, `${queue.length} left`);
       const known = g.speciesKnown(stone);
       setText(this.stoneName, known ? speciesName(stone.species, true) : 'Sealed stone');
-      setText(this.stoneSub, `${stone.id} · ${known ? (stone.stage === 'rough' ? 'rough, ready to cut' : 'opening') : 'species unknown'}`);
+      clear(this.stoneSub);
+      this.stoneSub.append(idTag(stone.id), ` · ${known ? (stone.stage === 'rough' ? 'rough, ready to cut' : 'opening') : 'species unknown'}`);
       this.scoreLine.set(g.score(stone), stone.maxScore);
       const layout = buildShell(stone.seed, stone.shell.variant);
       clear(this.pips);
