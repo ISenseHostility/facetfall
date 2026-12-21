@@ -1,11 +1,13 @@
 import { markerStep } from './cut';
 
-export type HoldPhase = 'idle' | 'holding' | 'busy' | 'done';
+export type HoldPhase = 'idle' | 'holding' | 'busy';
 
 /**
  * Press-and-hold gate for the cutting bar. One pointer at a time; the release
  * of that pointer (wherever it happens: the view captures it) commits exactly
- * once. Extra pointers, repeated releases and input while busy are ignored. A
+ * once. Extra pointers, repeated releases and input while busy are ignored. It
+ * knows nothing about stones: whether there is anything left to cut is up to the
+ * caller, so the gate always opens again after a facet. A
  * cancel (pointercancel, blur, hidden page, leaving the view) clears an
  * uncommitted hold without committing.
  */
@@ -52,11 +54,6 @@ export class HoldController {
   /** Result shown and rotation finished: accept the next press. */
   ready(): void {
     if (this.phase === 'busy') this.phase = 'idle';
-  }
-
-  finish(): void {
-    this.phase = 'done';
-    this.pointerId = null;
   }
 
   reset(): void {

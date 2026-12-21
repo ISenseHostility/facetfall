@@ -2,12 +2,13 @@ import { BALANCE } from '../../core/balance';
 import { decodeMask, maskAt, toNative } from '../../core/masks';
 import { gradeOf } from '../../core/score';
 import { WALL_DESKTOP, WALL_MOBILE } from '../../generated/masks';
-import type { App, Layout, View } from '../app';
+import { artScale, artStep, type App, type Layout, type View } from '../app';
 import { ctx2d, img } from '../assets';
 import { stoneIcon } from '../art';
 import { clear, h, setText } from '../dom';
 import { play } from '../sound';
 import { idTag } from './names';
+import { TipCard } from '../tip';
 import { Bar, button, gradeClass, label, panel } from '../widgets';
 
 interface Impact {
@@ -27,7 +28,7 @@ export class MineView implements View {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private wallWrap: HTMLElement;
-  private tip: HTMLElement;
+  private tip: TipCard;
   private reward: HTMLElement;
   private live = h('span', { class: 'num big' }, '0');
   private ceiling = h('span', { class: 'num big' }, '0');
@@ -55,14 +56,14 @@ export class MineView implements View {
   constructor(private app: App) {
     this.canvas = h('canvas', { class: 'wall-canvas', 'aria-label': 'Rock wall: tap to dig' });
     this.ctx = ctx2d(this.canvas);
-    this.tip = h(
-      'div',
-      { class: 'tip-card outlined' },
-      h('strong', null, 'Tap the rock fast'),
-      h('span', null, `Only your last ${BALANCE.mining.windowMs / 1000} seconds of taps count. ${BALANCE.mining.fullMeterTaps} live taps fill the meter.`),
+    this.tip = new TipCard(
+      app,
+      'mine',
+      'Tap the rock fast',
+      `Only the last ${BALANCE.mining.windowMs / 1000} seconds of taps count. ${BALANCE.mining.fullMeterTaps} fill the meter.`,
     );
     this.reward = h('div', { class: 'reward panel', hidden: true });
-    this.wallWrap = h('div', { class: 'wall-wrap' }, this.canvas, this.tip, this.reward);
+    this.wallWrap = h('div', { class: 'wall-wrap' }, this.canvas, this.reward);
     this.extractBtn = button('Extract', { kind: 'gold', cls: 'extract', onClick: () => this.extract() });
     this.smashBtn = button('Smash', { kind: 'gold', onClick: () => this.app.go('smash') });
     this.status = panel(
@@ -90,6 +91,7 @@ export class MineView implements View {
     this.canvas.addEventListener('pointerdown', (e) => this.onPress(e), { signal });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
     this.reward.hidden = true;
+    this.tip.mount();
     this.dirty = true;
   }
 
@@ -109,17 +111,17 @@ export class MineView implements View {
     this.wallW = mask.w;
     this.wallH = mask.h;
     this.margin = l.mobile ? 0 : 4;
-    // Phone: the found tray joins the status panel and the hint sits on the
-    // wall, so the wall keeps the reference 4x scale on a 390x844 screen.
+    this.tip.place(l.mobile, this.el, this.wallWrap);
+    // Phone: the found tray joins the status panel, whose timer line already says
+    // what to do, so the hint is left out and nothing covers the wall.
+    this.hint.hidden = l.mobile;
     if (l.mobile) {
       this.trayRow.append(this.foundIcons, this.foundText, this.smashBtn);
       this.status.appendChild(this.trayRow);
-      this.wallWrap.appendChild(this.hint);
       this.found.hidden = true;
     } else {
       this.found.append(this.foundIcons, this.foundText, this.smashBtn);
       this.trayRow.remove();
-      this.el.appendChild(this.hint);
       this.found.hidden = false;
     }
     this.lastFoundKey = '';
@@ -130,10 +132,10 @@ export class MineView implements View {
     this.canvas.width = cw;
     this.canvas.height = ch;
     this.ctx = ctx2d(this.canvas);
-    // whole-number scale that fits beside/above the panels
+    // largest scale that fits beside/above the panels
     const availW = l.mobile ? l.stageW - 8 : l.stageW - 380;
     const availH = l.mobile ? l.stageH - 200 : l.stageH - 200;
-    this.applyScale(Math.max(1, Math.min(l.mobile ? 6 : 8, Math.floor(Math.min(availW / cw, availH / ch)))));
+    this.applyScale(Math.max(1, Math.min(l.mobile ? 6 : 8, artScale(Math.min(availW / cw, availH / ch), l.mobile))));
     this.dirty = true;
   }
 
@@ -148,7 +150,7 @@ export class MineView implements View {
 
   shrink(): boolean {
     if (this.scale <= 1) return false;
-    this.applyScale(this.scale - 1);
+    this.applyScale(this.scale - artStep(this.mobile));
     return true;
   }
 
@@ -251,7 +253,7 @@ export class MineView implements View {
     );
     this.smashBtn.disabled = q.length === 0;
     setText(this.depth, `${g.depthMetres()} m`);
-    this.tip.hidden = this.app.tips.has('mine') || !this.reward.hidden;
+    this.tip.update(this.reward.hidden);
   }
 
   frame(now: number): void {

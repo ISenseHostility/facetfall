@@ -14,6 +14,17 @@ export interface Layout {
   stageH: number;
 }
 
+/**
+ * How far one step of art scale goes. Desktop art stays on whole numbers. Phones
+ * have at least two screen pixels per CSS pixel, so half steps are just as crisp
+ * there, and on a small screen a whole step is a lot.
+ */
+export function artScale(max: number, mobile: boolean): number {
+  const step = artStep(mobile);
+  return Math.floor(max / step) * step;
+}
+export const artStep = (mobile: boolean): number => (mobile ? 0.5 : 1);
+
 export interface View {
   readonly id: ViewId;
   readonly el: HTMLElement;
@@ -140,6 +151,7 @@ export class App {
     window.addEventListener('pagehide', () => game.flush());
     // Audio can only start inside a gesture.
     window.addEventListener('pointerdown', () => unlockAudio(), { capture: true });
+    installOneFinger();
     installTouchTaps();
     matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', (e) => {
       this.reducedMotion = e.matches;
@@ -213,6 +225,8 @@ export class App {
     const stageW = Math.max(1, Math.round(rect.width));
     const stageH = Math.max(1, Math.round(rect.height));
     this.layoutInfo = { mobile, vw, vh, stageW, stageH };
+    // phone with the browser's own bars showing: slimmer panels, no repeated hints
+    this.root.classList.toggle('short', mobile && stageH < 620);
     // Scene art at the largest whole-number scale that covers the stage.
     const nav = NAV.find((n) => n.id === this.activeId)!;
     const [aw, ah] = mobile ? [98, 174] : [320, 178];
@@ -227,7 +241,7 @@ export class App {
   private fit(): void {
     const v = this.active;
     if (!v?.shrink) return;
-    for (let i = 0; i < 12 && v.el.scrollHeight > v.el.clientHeight + 1; i++) if (!v.shrink()) break;
+    for (let i = 0; i < 32 && v.el.scrollHeight > v.el.clientHeight + 1; i++) if (!v.shrink()) break;
   }
 
   /** Header balance and nav badges. */
@@ -358,6 +372,28 @@ export class App {
 }
 
 /**
+ * One finger at a time. While a finger is on the screen every further one is
+ * ignored, everywhere: it cannot dig, strike, rub or press a button until all
+ * fingers are lifted. Runs before any other listener (window, capture phase).
+ */
+function installOneFinger(): void {
+  const block = (e: PointerEvent): void => {
+    if (e.isPrimary) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+  };
+  for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const) window.addEventListener(t, block, { capture: true });
+  // no click, pinch or two-finger tap may come out of the extra finger either
+  window.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length > 1 && e.cancelable) e.preventDefault();
+    },
+    { capture: true, passive: false },
+  );
+}
+
+/**
  * Touch and pen taps activate buttons on pointerup. Browsers sometimes drop the
  * click that should follow a touch (a little finger slop, a quick tap right after
  * a drag), which made pads and trade buttons feel dead. A press that starts and
@@ -398,7 +434,9 @@ function installTouchTaps(): void {
     (e) => {
       if (!e.isTrusted || !fired) return;
       const recent = performance.now() - fired.t < 800;
-      const same = buttonAt(e.target) === fired.btn || !fired.btn.isConnected;
+      // the pressed button may be gone by now (removed, or in a dialog that just closed);
+      // its late click then lands on whatever was underneath
+      const same = buttonAt(e.target) === fired.btn || fired.btn.offsetParent === null;
       fired = null;
       if (recent && same) {
         e.stopPropagation();

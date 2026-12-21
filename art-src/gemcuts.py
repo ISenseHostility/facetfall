@@ -3,7 +3,7 @@
 A cut is a list of straight facets. Facet i keeps the points p (relative to the
 gem centre, image coordinates: +x right, +y down) with  p . u(a_i) <= d_i,
 where u(a) = (cos a, sin a). Curved outlines (round, oval, pear, heart,
-marquise, cabochon) are circumscribed: each facet touches the ideal outline, so
+marquise, cabochon, trillion, rose, briolette, portuguese, old mine) are circumscribed: each facet touches the ideal outline, so
 the d_i come from that outline's support function. The heart also has a notch:
 one facet made of two planes that removes the V between the lobes (a point is
 kept when it is inside either plane).
@@ -27,12 +27,14 @@ REGULAR = {
 
 # Picker order: the cuts the player asked for first, then the original three.
 SHAPES = ['round', 'oval', 'princess', 'cushion', 'radiant', 'step', 'asscher', 'baguette',
-          'pear', 'heart', 'cabochon', 'marquise', 'square', 'hexagon', 'octagon']
+          'pear', 'heart', 'cabochon', 'marquise', 'trillion', 'rose', 'briolette', 'portuguese', 'oldmine',
+          'square', 'hexagon', 'octagon']
 
 LABELS = {
     'round': 'Round brilliant', 'oval': 'Oval', 'princess': 'Princess', 'cushion': 'Cushion',
     'radiant': 'Radiant', 'step': 'Emerald cut', 'asscher': 'Asscher', 'baguette': 'Baguette',
     'pear': 'Pear', 'heart': 'Heart', 'cabochon': 'Cabochon', 'marquise': 'Marquise',
+    'trillion': 'Trillion', 'rose': 'Rose', 'briolette': 'Briolette', 'portuguese': 'Portuguese', 'oldmine': 'Old mine',
     'square': 'Square', 'hexagon': 'Hexagon', 'octagon': 'Octagon',
 }
 
@@ -144,6 +146,30 @@ def build_cuts():
     arc_lo = [-a for a in arc_up]
     angs = sorted(arc_up + arc_lo, key=lambda a: (a + 90) % 360)
     add('marquise', 'brilliant', mpts, angs)
+    # trillion: a triangle with bulging sides, point up; three facets per side. It sits a
+    # little low so the outline is centred in the frame.
+    tR, ty, sag = 8.6, 1.0, 1.35
+    tv = [(tR * math.cos(math.radians(a)), tR * math.sin(math.radians(a)) + ty) for a in (-90, 30, 150)]
+    half = tR * math.sqrt(3) / 2
+    arcR = (half * half + sag * sag) / (2 * sag)
+    lean = math.degrees(math.asin(half / arcR))        # arc normal at the corners
+    tpts = list(tv)
+    for mid in (-30, 90, 210):
+        ux, uy = U(mid)
+        off = tR / 2 + sag - arcR                      # arc centre along the side's normal
+        tpts += [(ux * off + arcR * math.cos(t), uy * off + ty + arcR * math.sin(t))
+                 for t in np.radians(np.linspace(mid - lean, mid + lean, 400))]
+    add('trillion', 'brilliant', tpts, [mid + k * lean for mid in (-30, 90, 210) for k in (-1, 0, 1)])
+    # rose: a round, domed crown of triangles that meet in one point (no table)
+    add('rose', 'rose', circle(0, 0, 8.35), twelve)
+    # briolette: a long, slim drop with facets all over
+    bc, bR, bt = (0.0, 3.1), 5.5, (0.0, -9.1)
+    b_r = tip_tangent(bt, bc, bR, +1)
+    add('briolette', 'briolette', circle(*bc, bR) + [bt], even(b_r, 180 - b_r, 8))
+    # portuguese: round, with rows upon rows of small facets: the longest cut there is
+    add('portuguese', 'portuguese', circle(0, 0, 8.8), [-90 + 22.5 * k for k in range(16)])
+    # old mine: a chunky, slightly oblong cushion with a small table and an open culet
+    add('oldmine', 'oldmine', rrect(8.3, 7.2, 5.2), eight)
     for name, g in REGULAR.items():
         n = g['n']
         C[name] = dict(label=LABELS[name], style=g['style'], regular=n,
@@ -240,6 +266,17 @@ def vertices(cut, scale=1.0):
     return vs
 
 
+def outline_row(cut, scale, y):
+    """Where the facet polygon crosses the horizontal line at height y."""
+    vs = vertices(cut, scale)
+    out = []
+    for i in range(len(vs)):
+        (x1, y1), (x2, y2) = vs[i], vs[(i + 1) % len(vs)]
+        if (y1 > y) != (y2 > y):
+            out.append(((x2 - x1) * (y - y1) / (y2 - y1) + x1, y))
+    return out
+
+
 def icon_scale(cut, limit=14.6):
     vs = vertices(cut)
     ext = max(max(abs(x) for x, _ in vs), max(abs(y) for _, y in vs))
@@ -278,12 +315,39 @@ def cut_art(pal, cut, scale, center, spark=2, material=None, frame=FRAME):
         v = np.clip((b + 0.2) / 1.25, 0, 0.999)
         tone = 1 + quant_idx(v, 5, 0.6)
         fid = np.zeros((frame, frame))
+    elif style == 'briolette':
+        # a drop with no table: rows of diamond-shaped facets wrapped around the body
+        half = np.array([[max((abs(x) for x, yy_ in outline_row(cut, scale, y - cy)), default=0.0)] for y in range(frame)])
+        half = np.maximum(half, 0.6)
+        phi = np.arcsin(np.clip(dx / half, -1, 1))
+        row_h = (3.1 if scale > 1.2 else 2.3)
+        a = phi / math.radians(38) + dy / row_h / 2
+        c = phi / math.radians(38) - dy / row_h / 2
+        ia, ic = np.floor(a + 0.5), np.floor(c + 0.5)
+        fid = ia * 40 + ic
+        jit = ((np.abs(fid) * 7919) % 13) / 13 - 0.5
+        mid = (ia + ic) / 2 * math.radians(38)           # facet centre around the drop
+        slope = np.where(dy < cut['pts'][0][1] * scale * 0.2, -0.35, 0.3)
+        nx, ny = np.sin(mid) * np.cos(slope), np.sin(slope)
+        nz = np.cos(mid) * np.cos(slope)
+        b = nx * L3[0] + ny * L3[1] + nz * L3[2] + jit * 0.5
+        v = np.clip((b + 0.42) / 1.4, 0, 0.999)
+        tone = 1 + quant_idx(v, 5, 0.0)
+        edge = (fid != np.roll(fid, -1, 1)) & (fid != np.roll(fid, -1, 0))
+        tone = np.where(edge & (tone > 1), tone - 1, tone)
     else:
         # step: concentric steps parallel to the outline; brilliant/princess: table, star, girdle
         if style == 'step':
             rings = [(0.42, 0.66, 'edge', 0.45), (0.66, 0.84, 'edge', 0.75), (0.84, 1.01, 'edge', 1.0)]
         elif style == 'princess':
             rings = [(0.36, 0.72, 'kite', 0.6), (0.72, 1.01, 'kite', 0.95)]
+        elif style == 'rose':
+            # six big triangles meet in the middle, a ring of small ones around them
+            rings = [(0.0, 0.6, 'star', 0.5), (0.6, 1.01, 'kite', 0.95)]
+        elif style == 'portuguese':
+            rings = [(0.24, 0.5, 'pair', 0.4), (0.5, 0.76, 'edge', 0.7), (0.76, 1.01, 'pair', 1.0)]
+        elif style == 'oldmine':
+            rings = [(0.4, 0.74, 'kite', 0.6), (0.74, 1.01, 'edge', 1.0)]
         else:
             rings = [(0.5, 0.76, 'kite', 0.55), (0.76, 1.01, 'edge', 0.95)]
         tab = rings[0][0]
@@ -302,20 +366,41 @@ def cut_art(pal, cut, scale, center, spark=2, material=None, frame=FRAME):
             if mode == 'edge':
                 th = own
                 f = e.astype(float)
+            elif mode == 'pair':   # two neighbouring sectors share a facet
+                f = np.floor(e / 2)
+                th = nang[0] + (f * 2 + 0.5) * (2 * math.pi / len(pl))
+            elif mode == 'star':   # six triangles with a common tip
+                k = np.floor((np.arctan2(dy, dx) + math.pi / 2) / (math.pi / 3))
+                th = -math.pi / 2 + (k + 0.5) * math.pi / 3
+                f = k % 6
             else:   # kite: each facet sector split in two at its normal
                 th = own + side * hw * 0.5
                 f = e * 2 + (side > 0)
             nx, ny, nz = math.sin(tilt) * np.cos(th), math.sin(tilt) * np.sin(th), math.cos(tilt)
             jit = (((f + i * 31) * 7919) % 13) / 13 - 0.5
             bb = nx * L3[0] + ny * L3[1] + nz * L3[2] + jit * 0.24
+            if style == 'portuguese':
+                bb = bb + np.where((f + i) % 2 == 0, 0.2, -0.24)   # neighbours glitter light and dark
             b = np.where(m, bb, b)
             fid = np.where(m, f + i * 100, fid)
         tb = 0.8 - (dx + dy) / (size * 3.2)
         b = np.where(r < tab, tb, b)
-        v = np.clip((b + 0.08) / 1.2, 0, 0.999)
+        # the domed crowns are all facets: more light from below keeps their shadow side readable
+        lift, span = (0.34, 1.32) if style in ('rose', 'portuguese', 'oldmine') else (0.08, 1.2)
+        v = np.clip((b + lift) / span, 0, 0.999)
         tone = 1 + quant_idx(v, 5, 0.0)
         edge = (fid != np.roll(fid, -1, 1)) | (fid != np.roll(fid, -1, 0))
+        if style == 'portuguese':
+            # facets are only a few pixels wide here: creases would leave nothing else
+            edge = np.zeros_like(edge)
         tone = np.where(edge & (tone > 1), tone - 1, tone)
+        if style == 'rose':
+            seam = (fid != np.roll(fid, -1, 1)) & (r < 0.6)
+            tone = np.where(seam & (tone > 2), tone - 1, tone)
+        if style == 'oldmine':
+            # the cut-off point at the bottom of the stone shows through the table
+            cu = np.maximum(np.maximum(np.abs(dx), np.abs(dy)), (np.abs(dx) + np.abs(dy)) / 1.4) / size
+            tone = np.where(cu < 0.13, np.maximum(2, tone - 2), tone)
     rgb = p[tone]
     if material:
         rgb = material(rgb, tone, ins, dx, dy, r)

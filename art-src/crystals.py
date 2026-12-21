@@ -13,11 +13,14 @@ from core import hx, P, grid, quant, quant_idx, vnoise, fbm, voronoi, rgba, outl
 from items import GEMS, CHALK, L3, sparkle
 
 SPECIES = ['ruby', 'sapphire', 'emerald', 'amethyst', 'diamond', 'topaz', 'garnet', 'aquamarine',
-           'opal', 'turquoise', 'agate', 'lapis']
+           'opal', 'turquoise', 'agate', 'lapis',
+           'moonstone', 'labradorite', 'tourmaline', 'citrine', 'peridot', 'tanzanite', 'moissanite', 'pinkdiamond']
 
 NAMES = {'ruby': 'Ruby', 'sapphire': 'Sapphire', 'emerald': 'Emerald', 'amethyst': 'Amethyst',
          'diamond': 'Diamond', 'topaz': 'Topaz', 'garnet': 'Garnet', 'aquamarine': 'Aquamarine',
-         'opal': 'Opal', 'turquoise': 'Turquoise', 'agate': 'Agate', 'lapis': 'Lapis lazuli'}
+         'opal': 'Opal', 'turquoise': 'Turquoise', 'agate': 'Agate', 'lapis': 'Lapis lazuli',
+         'moonstone': 'Moonstone', 'labradorite': 'Labradorite', 'tourmaline': 'Tourmaline', 'citrine': 'Citrine',
+         'peridot': 'Peridot', 'tanzanite': 'Tanzanite', 'moissanite': 'Moissanite', 'pinkdiamond': 'Pink diamond'}
 
 # 6 tones each, darkest first (the darkest is the outline). The first four are the handoff's.
 PALETTES = dict(GEMS)
@@ -30,10 +33,15 @@ PALETTES.update({
     'turquoise':  ['#06221c', '#0d4d3f', '#19806a', '#2fb395', '#6ddfc1', '#cffff0'],
     'agate':      ['#200c06', '#4d200e', '#893e1a', '#c3692e', '#e7a369', '#fae5cb'],
     'lapis':      ['#070826', '#131a5b', '#1f2e95', '#2f47c3', '#5b73e1', '#c3cefb'],
+    'moonstone':  ['#1b1a2b', '#5a5f7e', '#97a0c0', '#c6cde2', '#e6eaf5', '#fdfeff'],
+    'labradorite': ['#0a1116', '#1f2d35', '#364850', '#526a70', '#7c9596', '#c6d6cd'],
+    'tourmaline': ['#2b0519', '#6c1040', '#ad2566', '#e04f91', '#f693bd', '#ffe1ee'],
+    'citrine':    ['#2b1c02', '#6d4a04', '#ab7d09', '#e3b820', '#fade62', '#fff9d3'],
+    'peridot':    ['#151f05', '#395108', '#63850f', '#94b824', '#c6e25d', '#f5ffce'],
+    'tanzanite':  ['#110b36', '#2d207c', '#4836b2', '#6a5bdf', '#9f97f5', '#e8e4ff'],
+    'moissanite': ['#101f1d', '#3c5a55', '#7aa197', '#b6d6cc', '#e1f4ec', '#fcfffd'],
+    'pinkdiamond': ['#2d0b20', '#7d2d5b', '#c55d95', '#ef93c1', '#ffc9e1', '#fff5fa'],
 })
-
-OPAQUE = {'opal', 'turquoise', 'agate', 'lapis'}
-
 
 def hash01(x, y, seed):
     """Deterministic per-pixel noise in [0, 1)."""
@@ -53,6 +61,12 @@ MATRIX = ('#2c2217', '#5b4630')
 PYRITE = ('#f3c94b', '#a87a1c')
 CALCITE = '#c9cde3'
 DIAMOND_FIRE = ['#ffd2ee', '#cff5ff', '#fff1b9']
+MOON_GLOW = ('#7fa6ee', '#a9ccff', '#d8ebff')
+LABRADOR_FLASH = [('#1d5fae', '#3f9be8', '#8fdcf6'), ('#1c7f86', '#39c0b4', '#a2f0d2'), ('#8a6a1c', '#d9a93a', '#f8e08e')]
+WATERMELON = ['#06261b', '#0f5238', '#1c8a58', '#40bc7c', '#8ae2ab', '#dcffe6']
+VIOLET = ['#1c0a34', '#45207a', '#7038b0', '#9d62da', '#c79cf2', '#f2e4ff']
+MOISSANITE_FIRE = ['#ff9db0', '#ffd98a', '#a6f0a0', '#8fd8ff', '#d3b0ff']
+PINK_FIRE = ['#fffbe0', '#d9f4ff', '#ff6fb0']
 AGATE_CREAM = ['#2d2018', '#6e5a48', '#ac9680', '#dccab4', '#f3e8da', '#fffaf2']
 
 
@@ -116,6 +130,67 @@ def material(species, seed=0):
             rgb = rgb.copy()
             for k, c in enumerate(DIAMOND_FIRE):
                 rgb[m & (tone >= 4) & (h > 0.97 + k * 0.009) & (h <= 0.979 + k * 0.009)] = hx(c)
+            return rgb
+        return f
+    if species == 'moonstone':
+        # a soft blue glow that floats across the stone in one broad band
+        def f(rgb, tone, m, dx, dy, r):
+            rgb = rgb.copy()
+            band = np.abs(dx * 0.5 + dy * 0.86 - 1.2 + (dx * 0.86 - dy * 0.5) ** 2 * 0.03)
+            glow = m & (band < 2.6) & (tone >= 1)
+            for lo, hi, c in ((1, 2, MOON_GLOW[0]), (3, 3, MOON_GLOW[1]), (4, 4, MOON_GLOW[2])):
+                rgb[glow & (tone >= lo) & (tone <= hi)] = hx(c)
+            edge = m & (band >= 2.6) & (band < 3.4) & ((dx + dy).astype(int) % 2 == 0)
+            rgb[edge & (tone >= 3) & (tone <= 4)] = hx(MOON_GLOW[2])
+            return rgb
+        return f
+    if species == 'labradorite':
+        # dark grey rock with sheets of blue, green and gold that flash along one direction
+        def f(rgb, tone, m, dx, dy, r):
+            H, W = m.shape
+            rgb = rgb.copy()
+            u = dx * 0.82 - dy * 0.57
+            v = dx * 0.57 + dy * 0.82
+            patch = vnoise(H, W, 6.5, 4.5, 51 + seed)
+            stripe = (np.floor(v * 1.05 + 40).astype(int) % 4) != 0      # thin dark twin lines
+            flash = m & (patch > 0.3) & stripe & (tone >= 1)
+            which = np.clip(np.floor((u + 9) / 7.0).astype(int), 0, 2)
+            for k, (dk, md, lt) in enumerate(LABRADOR_FLASH):
+                sel = flash & (which == k)
+                rgb[sel & (tone <= 2)] = hx(dk)
+                rgb[sel & (tone == 3)] = hx(md)
+                rgb[sel & (tone >= 4)] = hx(lt)
+            return rgb
+        return f
+    if species == 'tourmaline':
+        # watermelon: pink heart, a thin pale line, green rind
+        rind = P(WATERMELON)
+        def f(rgb, tone, m, dx, dy, r):
+            t = np.clip(tone, 0, 5)
+            out = np.where((r > 0.74)[..., None], rind[t], rgb)
+            pale = (r > 0.66) & (r <= 0.74)
+            out = np.where(pale[..., None], P(PALETTES['tourmaline'])[np.minimum(5, t + 1)], out)
+            return np.where(m[..., None], out, rgb).astype(np.uint8)
+        return f
+    if species == 'tanzanite':
+        # two colours in one stone: blue from one side, violet from the other
+        vio = P(VIOLET)
+        def f(rgb, tone, m, dx, dy, r):
+            t = np.clip(tone, 0, 5)
+            side = dx * 0.8 + dy * 0.6
+            mix = (side > 2.0) | ((side > 0.0) & ((dx + 2 * dy).astype(int) % 3 == 0))
+            return np.where((m & mix)[..., None], vio[t], rgb).astype(np.uint8)
+        return f
+    if species in ('moissanite', 'pinkdiamond'):
+        # moissanite throws far more coloured fire than diamond does; the pink diamond glitters white
+        fire, dens = (MOISSANITE_FIRE, 0.022) if species == 'moissanite' else (PINK_FIRE, 0.014)
+        def f(rgb, tone, m, dx, dy, r):
+            H, W = m.shape
+            yy, xx = grid(H, W)
+            h = hash01(xx, yy, (23 if species == 'moissanite' else 29) + seed)
+            rgb = rgb.copy()
+            for k, c in enumerate(fire):
+                rgb[m & (tone >= 2) & (h > 1 - (k + 1) * dens) & (h <= 1 - k * dens)] = hx(c)
             return rgb
         return f
     return None
@@ -371,6 +446,81 @@ def design(species):
             pts.append((12.3 * math.cos(a), 12.0 * math.sin(a) + 0.4))
         pts += [(12.3, 5.0), (10.8, 10.3), (-10.8, 10.3), (-12.3, 5.0)]
         return [ring3(pts, 0)], 'smooth'
+    if species == 'moonstone':
+        # water-worn egg: narrow above, full below
+        pts = []
+        for i in range(72):
+            a = i / 72 * 2 * math.pi
+            y = 12.3 * math.sin(a)
+            wide = 10.9 + 0.075 * y
+            pts.append((wide * math.cos(a) * (1 - 0.06 * max(0.0, -math.sin(a))), y - 0.4))
+        return [ring3(pts, 0)], 'smooth'
+    if species == 'labradorite':
+        # broken slab: a leaning four-sided block with one corner knocked off
+        o = [(-8.4, -10.6), (12.0, -9.0), (11.2, 0.6), (9.0, 9.8), (-7.4, 10.6), (-12.4, 5.4), (-11.4, -2.0)]
+        k = scale_pts(o, 0.72, 0.8, 0.8)
+        faces = [ring3(k, 5.0)]
+        for i in range(len(o)):
+            j = (i + 1) % len(o)
+            faces.append([(*o[i], 0), (*o[j], 0), (*k[j], 5.0), (*k[i], 5.0)])
+        return faces, 'facet'
+    if species == 'tourmaline':
+        # a bundle of three grooved rods, each broken off at its own height
+        rods = [(-11.6, -4.2, -7.2, 10.0), (-4.2, 3.8, -12.2, 11.2), (3.8, 11.6, -8.8, 9.4)]
+        faces = []
+        for x0, x1, top, bot in rods:
+            w = (x1 - x0) / 3
+            cap = top + 2.2
+            faces.append([(x0 + 0.8, top + 0.6, 6), (x0 + w, top, 7), (x1 - w, top, 7), (x1 - 0.8, top + 0.6, 6), (x1, cap, 4), (x0, cap, 4)])
+            for n, (z0, z1) in enumerate(((1, 6), (6, 6), (6, 1))):
+                faces.append([(x0 + n * w, cap, z0), (x0 + (n + 1) * w, cap, z1), (x0 + (n + 1) * w, bot, z1), (x0 + n * w, bot, z0)])
+        return faces, 'facet'
+    if species == 'citrine':
+        # double-ended point: a pyramid above and one below a short prism
+        top, bot = (-0.6, -13.0, 3), (0.8, 12.6, 3)
+        yl, yr = -4.8, 4.6
+        L0, L1 = (-11.0, yl + 0.6, 1), (-11.0, yr + 0.4, 1)
+        R0, R1 = (11.0, yl, 1), (11.0, yr, 1)
+        a0, a1 = (-3.8, yl + 1.6, 6), (-3.8, yr + 0.6, 6)
+        b0, b1 = (4.0, yl + 1.4, 6), (4.0, yr + 0.8, 6)
+        faces = [[top, a0, L0], [top, b0, a0], [top, R0, b0],
+                 [L0, a0, a1, L1], [a0, b0, b1, a1], [b0, R0, R1, b1],
+                 [bot, L1, a1], [bot, a1, b1], [bot, b1, R1]]
+        return faces, 'facet'
+    if species == 'peridot':
+        # stubby wedge: broad flat top, sides that close to a blunt keel below
+        o = [(-9.6, -10.4), (0.2, -11.6), (9.8, -10.2), (12.2, -2.6), (8.6, 6.4), (0.4, 12.6), (-8.4, 6.6), (-12.2, -2.4)]
+        c = [(-5.2, -5.2), (5.4, -5.0), (0.3, 5.6)]
+        faces = [
+            ring3(c, 7.0),
+            [(*o[0], 1), (*o[1], 2), (*o[2], 1), (*c[1], 7), (*c[0], 7)],
+            [(*o[2], 1), (*o[3], 0), (*c[1], 7)],
+            [(*o[3], 0), (*o[4], 0), (*o[5], 0), (*c[2], 7), (*c[1], 7)],
+            [(*o[5], 0), (*o[6], 0), (*o[7], 0), (*c[0], 7), (*c[2], 7)],
+            [(*o[7], 0), (*o[0], 1), (*c[0], 7)],
+        ]
+        return faces, 'facet'
+    if species == 'tanzanite':
+        # upright blade cut off on a slant: high on the left, low on the right
+        o = [(-10.2, -11.6), (-3.0, -12.2), (11.4, -4.2), (11.6, 8.0), (8.0, 11.0), (-8.0, 11.0), (-11.6, 7.6)]
+        m0, m1 = (-3.6, -5.6), (-3.2, 10.9)
+        s0, s1 = (-10.9, -7.4), (11.5, 0.2)
+        faces = [
+            [(*o[0], 4), (*o[1], 5), (*o[2], 2), (*s1, 2), (*m0, 7), (*s0, 3)],
+            [(*s0, 3), (*m0, 7), (*m1, 7), (*o[5], 2), (*o[6], 1)],
+            [(*m0, 7), (*s1, 2), (*o[3], 1), (*o[4], 1), (*m1, 7)],
+        ]
+        return faces, 'facet'
+    if species == 'moissanite':
+        # six-sided pyramid seen from its tip, flat sides left and right
+        o = polar([(-90, 12.4), (-30, 12.6), (30, 12.6), (90, 11.8), (150, 12.6), (210, 12.6)])
+        return fan((0.5, -0.7, 8.0), ring3(o, 0)), 'facet'
+    if species == 'pinkdiamond':
+        # star twin: two crystals grown through each other, six points around one tip
+        pts = []
+        for i in range(12):
+            pts.append((-90 + 30 * i, 13.0 if i % 2 == 0 else 9.9))
+        return fan((-0.4, -0.6, 8.0), ring3(polar(pts), 0)), 'facet'
     raise KeyError(species)
 
 
@@ -446,7 +596,7 @@ def rough_crystal(species, allowed=None, core=None, center=GEM_C, frame=32, ligh
         rr = np.clip(np.hypot(dx / 12.3, dy / 11.5), 0, 1)
         rgb = mat(rgb, tone, body, dx, dy, rr)
     out = outline(rgba(rgb, body), pal[0])
-    if kind == 'facet' and species not in ('lapis',):
+    if kind == 'facet' and species not in ('lapis', 'labradorite'):
         for gx_, gy_ in ((int(center[0] - 4), int(center[1] - 5)), (int(center[0] + 2), int(center[1] - 8))):
             sparkle(out, gx_, gy_, 1, pal[5])
     return out

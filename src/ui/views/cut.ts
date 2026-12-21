@@ -3,11 +3,13 @@ import { edgeDistance, facetGrade, facetPenalty, rotationFor, SHAPE_INFO, stepGr
 import { HoldController } from '../../core/hold';
 import { SHAPES, type FacetResult, type Shape, type Stone } from '../../core/types';
 import { GEM_CENTER } from '../../generated/masks';
-import type { App, Layout, View } from '../app';
+import { artScale, artStep, type App, type Layout, type View } from '../app';
 import { assetUrl, ctx2d, img } from '../assets';
 import { blit, renderPolish, renderWorkpiece, shapePreview } from '../art';
+import { CutDialog } from '../cutDialog';
 import { clear, h, setText } from '../dom';
 import { play } from '../sound';
+import { TipCard } from '../tip';
 import { button, panel, ScoreLine } from '../widgets';
 import { facetSummary, idTag, speciesName } from './names';
 
@@ -27,13 +29,15 @@ export class CutView implements View {
   private bar: HTMLCanvasElement;
   private bctx: CanvasRenderingContext2D;
   private holdBtn: HTMLButtonElement;
+  /** Never the touch target itself, and the button's node is never swapped mid-press. */
+  private holdLabel = h('span', { class: 'hold-label' }, 'Hold to cut');
   private surface: HTMLElement;
   private facetText = h('span', { class: 'facet-text' });
   private facetPips = h('div', { class: 'facet-pips' });
   private shapeText = h('span', { class: 'shape-text' });
-  private picker = h('div', { class: 'shape-picker', role: 'group', 'aria-label': 'Cuts' });
-  private pickerName = h('div', { class: 'picker-name' });
-  private pickerNote = h('p', { class: 'picker-note' });
+  /** Shows the chosen cut; opens the grid of all cuts. */
+  private picker = h('button', { class: 'btn cut-choice', type: 'button', 'aria-haspopup': 'dialog' });
+  private dialog = new CutDialog();
   /** Picker shown at the last layout: the workpiece gets the room back once it hides. */
   private pickerShown: boolean | null = null;
   private scoreLine = new ScoreLine();
@@ -42,7 +46,7 @@ export class CutView implements View {
   private empty = h('div', { class: 'empty-state panel', hidden: true });
   private bench: HTMLElement;
   private hint = h('p', { class: 'hint outlined' });
-  private tip: HTMLElement;
+  private tip: TipCard;
   private hold = new HoldController();
   private anim: Anim = null;
   private rotation = 0;
@@ -65,28 +69,29 @@ export class CutView implements View {
     this.work = h('canvas', { class: 'work-canvas', 'aria-label': 'Workpiece' });
     this.wctx = ctx2d(this.work);
     this.guide = h('div', { class: 'cut-guide' }, h('span', { class: 'guide-label outlined' }, 'Cut line'));
-    this.tip = h(
-      'div',
-      { class: 'tip-card outlined' },
-      h('strong', null, 'Press and hold'),
-      h('span', null, `The marker sweeps while you hold. Let go on green for a perfect facet. Orange costs ${BALANCE.cut.okayPenalty}, red costs ${BALANCE.cut.redPenalty}.`),
+    this.tip = new TipCard(
+      app,
+      'cut',
+      'Hold the button',
+      'The marker sweeps while you hold. Let go on green.',
     );
-    this.workWrap = h('div', { class: 'work-wrap' }, this.work, this.guide, this.tip);
+    this.workWrap = h('div', { class: 'work-wrap' }, this.work, this.guide);
     this.bar = h('canvas', { class: 'cut-bar' });
     this.bctx = ctx2d(this.bar);
-    this.holdBtn = h('button', { class: 'btn btn-gold hold-btn', type: 'button' }, 'Hold to cut');
+    this.holdBtn = h('button', { class: 'btn btn-gold hold-btn', type: 'button' }, this.holdLabel);
     this.surface = h('div', { class: 'hold-surface' }, this.bar, this.holdBtn);
     const facetPanel = panel('facet-panel', h('div', { class: 'facet-row' }, this.facetText, this.facetPips), this.shapeText);
     this.bench = h(
       'div',
       { class: 'cut-bench' },
       facetPanel,
-      h('div', { class: 'picker-wrap' }, this.picker, this.pickerName, this.pickerNote),
+      this.picker,
       this.workWrap,
       this.surface,
       panel('cut-info', this.scoreLine.el, this.lastText),
     );
-    this.el = h('section', { class: 'view view-cut' }, this.bench, this.done, this.empty, this.hint);
+    this.picker.addEventListener('click', () => this.openPicker());
+    this.el = h('section', { class: 'view view-cut' }, this.bench, this.done, this.empty, this.hint, this.dialog.el);
   }
 
   private stone(): Stone | null {
@@ -102,9 +107,13 @@ export class CutView implements View {
   mount(signal: AbortSignal): void {
     const s = this.surface;
     s.addEventListener('pointerdown', (e) => this.onDown(e), { signal });
-    s.addEventListener('pointerup', (e) => this.onUp(e.pointerId, e.timeStamp), { signal });
-    s.addEventListener('pointercancel', (e) => this.onCancel(e.pointerId), { signal });
-    s.addEventListener('lostpointercapture', (e) => this.onCancel(e.pointerId), { signal });
+    // The release counts wherever it lands, so it is heard on the window. Relying on
+    // pointer capture here broke holds that started on the button on some phones.
+    window.addEventListener('pointerup', (e) => this.onUp(e.pointerId, e.timeStamp), { signal, capture: true });
+    window.addEventListener('pointercancel', (e) => this.onCancel(e.pointerId), { signal, capture: true });
+    // Without this a phone treats the hold as its own long press (text selection,
+    // callout, vibration) and takes the finger away from the button.
+    s.addEventListener('touchstart', (e) => e.cancelable && e.preventDefault(), { signal, passive: false });
     s.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
     this.holdBtn.addEventListener(
       'keydown',
@@ -126,28 +135,40 @@ export class CutView implements View {
       },
       { signal },
     );
+    this.tip.mount();
+    this.resetBench();
+  }
+
+  /** Nothing held, nothing animating: ready for whichever stone is up. */
+  private resetBench(): void {
     this.hold.reset();
+    this.holdBtn.classList.remove('held');
     this.anim = null;
+    this.lastFacet = null;
+    this.flashT0 = -1;
+    this.finishedId = null;
+    this.lastKey = '';
     this.syncRotation();
     this.dirty = true;
   }
 
   unmount(): void {
     // An uncommitted hold is dropped; a committed facet is already saved.
-    this.hold.reset();
-    this.anim = null;
-    this.finishedId = null;
+    this.resetBench();
+    this.dialog.close();
   }
 
   interrupt(): void {
-    if (this.hold.cancel()) this.app.toast('Cut cancelled. Nothing was cut.', 'info');
+    if (!this.hold.cancel()) return;
+    this.holdBtn.classList.remove('held');
+    this.render();
+    this.app.toast('Cut cancelled. Nothing was cut.', 'info');
   }
 
   layout(l: Layout): void {
     this.pickerShown = !this.picker.hidden;
     this.mobile = l.mobile;
-    // desktop: two rows of cuts when the stage is wide enough, else three
-    this.picker.style.setProperty('--picker-cols', l.stageW >= 1220 ? '8' : '5');
+    this.tip.place(l.mobile, this.el, this.workWrap);
     this.wW = l.mobile ? 36 : 44;
     this.wH = 32;
     this.ox = (this.wW - 32) / 2;
@@ -157,13 +178,13 @@ export class CutView implements View {
     this.wctx = ctx2d(this.work);
     const availW = l.stageW - (l.mobile ? 8 : 80);
     const availH = l.stageH - (l.mobile ? 330 : 330);
-    this.applyScale(Math.max(3, Math.min(14, Math.floor(Math.min(availW / this.wW, availH / this.wH)))));
+    this.applyScale(Math.max(3, Math.min(14, artScale(Math.min(availW / this.wW, availH / this.wH), l.mobile))));
     this.cellW = l.mobile || l.stageW < 760 ? 3 : 5;
     const steps = BALANCE.cut.steps;
     this.bar.width = steps * this.cellW + 4;
     this.bar.height = 18;
     this.bctx = ctx2d(this.bar);
-    const bs = Math.max(2, Math.min(4, Math.floor((l.stageW - 16) / this.bar.width)));
+    const bs = Math.max(2, Math.min(4, Math.floor((l.stageW - 12) / this.bar.width)));
     this.bar.style.width = `${this.bar.width * bs}px`;
     this.bar.style.height = `${this.bar.height * bs}px`;
     this.dirty = true;
@@ -182,10 +203,10 @@ export class CutView implements View {
     if (!this.mobile) {
       // the workpiece sits beside the picker and score: once it is no taller than
       // they are, a smaller workpiece no longer makes the bench any shorter
-      const side = this.bench.querySelector('.picker-wrap')!.getBoundingClientRect().height + this.bench.querySelector('.cut-info')!.getBoundingClientRect().height;
+      const side = this.picker.getBoundingClientRect().height + this.bench.querySelector('.cut-info')!.getBoundingClientRect().height;
       if (this.work.getBoundingClientRect().height <= side) return false;
     }
-    this.applyScale(this.wScale - 1);
+    this.applyScale(this.wScale - artStep(this.mobile));
     return true;
   }
 
@@ -216,6 +237,8 @@ export class CutView implements View {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (this.start(e.pointerId, e.timeStamp > 0 ? e.timeStamp : performance.now())) {
       e.preventDefault();
+      // a finger always reports back to the page; a mouse let go outside the window needs capture
+      if (e.pointerType !== 'mouse') return;
       try {
         this.surface.setPointerCapture(e.pointerId);
       } catch {
@@ -228,7 +251,7 @@ export class CutView implements View {
     const s = this.stone();
     if (!s || !this.canCut(s)) {
       if (s && !s.cut.shape) {
-        this.app.toast('Choose a shape first.', 'info');
+        this.app.toast('Choose a cut first.', 'info');
         play('blocked');
       }
       return false;
@@ -238,15 +261,15 @@ export class CutView implements View {
     this.stoneId = s.id;
     this.app.tips.mark('cut');
     this.holdBtn.classList.add('held');
-    setText(this.holdBtn, 'Release on green');
+    setText(this.holdLabel, 'Release on green');
     return true;
   }
 
   private onUp(pointerId: number, ts: number): void {
     const t = ts > 0 ? ts : performance.now();
     const step = this.hold.up(pointerId, t);
-    this.holdBtn.classList.remove('held');
     if (step === null) return;
+    this.holdBtn.classList.remove('held');
     const s = this.app.game.stone(this.stoneId);
     if (!s) {
       this.hold.reset();
@@ -319,6 +342,7 @@ export class CutView implements View {
           h('div', { class: 'btn-row' }, sealed ? button('Go smash', { kind: 'gold', onClick: () => this.app.go('smash') }) : button('Go mine', { kind: 'gold', onClick: () => this.app.go('mine') })),
         );
       }
+      this.tip.update(false);
       setText(this.hint, 'Nothing to cut yet.');
       return;
     }
@@ -333,7 +357,7 @@ export class CutView implements View {
       if (!this.anim) this.syncRotation();
       this.placeGuide();
       // facet counter
-      setText(this.facetText, shape ? `Facet ${Math.min(n, s.cut.facets.length + (finished ? 0 : 1))} / ${n}` : 'Choose a shape');
+      setText(this.facetText, shape ? `Facet ${Math.min(n, s.cut.facets.length + (finished ? 0 : 1))} / ${n}` : 'Choose a cut');
       clear(this.facetPips);
       for (let i = 0; i < n; i++) {
         const f = s.cut.facets[i];
@@ -342,41 +366,25 @@ export class CutView implements View {
         this.facetPips.appendChild(h('span', { class: cls, title: fg ?? '' }, fg ? PIP[fg] : ''));
       }
       clear(this.shapeText);
-      this.shapeText.append(`${speciesName(s.species, true)} · ${shape ? `${SHAPE_INFO[shape].label}${locked ? ' (locked)' : ''}` : 'no shape yet'} · `, idTag(s.id));
-      // shape picker: every cut as a small preview in this gem's colours
-      const scrollLeft = this.picker.scrollLeft;
-      clear(this.picker);
+      this.shapeText.append(`${speciesName(s.species, true)} · ${shape && locked ? `${SHAPE_INFO[shape].label} · ` : ''}`, idTag(s.id));
+      // the chosen cut, or an invitation to pick one
       this.picker.hidden = locked;
-      this.pickerName.hidden = locked;
-      this.pickerNote.hidden = locked;
+      this.picker.classList.toggle('btn-gold', !shape);
+      this.picker.classList.toggle('btn-dark', !!shape);
       if (!locked) {
-        for (const sh of SHAPES) {
-          const info = SHAPE_INFO[sh];
-          const card = h(
-            'button',
-            {
-              class: `shape-card ${shape === sh ? 'sel' : ''}`,
-              type: 'button',
-              'data-shape': sh,
-              title: `${info.label} · ${info.facets} facets`,
-              'aria-label': `${info.label}, ${info.facets} facets`,
-              'aria-pressed': shape === sh ? 'true' : 'false',
-            },
-            shapePreview(s.species, sh, 'sprite shape-icon'),
-          );
-          card.addEventListener('click', () => this.choose(s, sh));
-          this.picker.appendChild(card);
-        }
-        // phone: the picker is one swipeable row; keep it where the player left it
-        this.picker.scrollLeft = scrollLeft;
-        clear(this.pickerName);
+        clear(this.picker);
         if (shape) {
-          this.pickerName.append(
-            h('span', { class: 'shape-label' }, SHAPE_INFO[shape].label),
-            h('span', { class: 'shape-facets' }, ` · ${SHAPE_INFO[shape].facets} facets`),
+          const info = SHAPE_INFO[shape];
+          this.picker.append(
+            shapePreview(s.species, shape, 'sprite choice-icon'),
+            h('span', { class: 'choice-text' }, h('span', { class: 'choice-name' }, info.label), h('span', { class: 'choice-note' }, `${info.facets} facets. ${info.blurb}`)),
+            h('span', { class: 'choice-act' }, 'Change'),
           );
-        } else this.pickerName.append(h('span', { class: 'shape-label' }, `${SHAPES.length} cuts`));
-        setText(this.pickerNote, shape ? SHAPE_INFO[shape].blurb : 'Pick a cut. It locks on the first facet.');
+        } else {
+          this.picker.append(
+            h('span', { class: 'choice-text' }, h('span', { class: 'choice-name' }, 'Choose a cut'), h('span', { class: 'choice-note' }, `${SHAPES.length} cuts. Locks on the first facet.`)),
+          );
+        }
       }
       if (this.pickerShown !== null && this.pickerShown !== !locked) queueMicrotask(() => this.app.relayout());
       this.pickerShown = !locked;
@@ -387,7 +395,7 @@ export class CutView implements View {
       setText(
         this.lastText,
         s.cut.facets.length === 0
-          ? `Green is perfect. Orange costs ${BALANCE.cut.okayPenalty}, red costs ${BALANCE.cut.redPenalty}.`
+          ? `Green is perfect, orange −${BALANCE.cut.okayPenalty}, red −${BALANCE.cut.redPenalty}.`
           : `${facetSummary(s.cut.facets)}${lost ? ` (−${lost})` : ''}`,
       );
       // completion panel
@@ -403,25 +411,31 @@ export class CutView implements View {
             'div',
             { class: 'btn-row' },
             button('Polish', { kind: 'gold', onClick: () => { g.setActive('polish', s.id); this.finishedId = null; this.app.go('polish'); } }),
-            more ? button(`Next rough (${more})`, { onClick: () => { this.finishedId = null; this.syncRotation(); this.render(); } }) : null,
+            more ? button(`Next rough (${more})`, { onClick: () => { this.resetBench(); this.render(); } }) : null,
           ),
         );
       }
     }
     const busy = this.hold.phase !== 'idle' || !!this.anim;
     this.holdBtn.disabled = !shape || finished;
-    if (!busy) setText(this.holdBtn, shape ? 'Hold to cut' : 'Choose a shape');
-    this.tip.hidden = this.app.tips.has('cut') || !shape || finished;
+    if (!busy) setText(this.holdLabel, shape ? 'Hold to cut' : 'Choose a cut first');
+    this.tip.update(!!shape && !finished);
     setText(
       this.hint,
       finished
         ? 'Cut done. Take it to Polish.'
         : !shape
-          ? 'Choose a shape to start cutting.'
+          ? 'Choose a cut to start.'
           : this.hold.phase === 'holding'
             ? 'Let go when the marker is on green.'
-            : 'Press and hold, release on green.',
+            : 'Hold the button, let go on green.',
     );
+  }
+
+  private openPicker(): void {
+    const s = this.stone();
+    if (!s || s.cut.facets.length > 0 || this.anim || this.hold.phase !== 'idle') return;
+    this.dialog.open(s.species, s.cut.shape, (sh) => this.choose(s, sh));
   }
 
   private choose(s: Stone, sh: Shape): void {
@@ -450,8 +464,7 @@ export class CutView implements View {
         if (p >= 1) {
           this.rotation = a.to;
           this.anim = null;
-          if (a.finished) this.hold.finish();
-          else this.hold.ready();
+          this.hold.ready();
           this.lastKey = '';
           this.render();
         }

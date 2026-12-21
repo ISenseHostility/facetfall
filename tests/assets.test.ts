@@ -8,11 +8,19 @@ import { SHAPES, SPECIES, type Shape, type Species } from '../src/core/types';
 
 const dir = resolve(__dirname, '..', 'public', 'assets');
 
-function alphaOf(name: string): { w: number; h: number; a: Uint8Array; rgba: Buffer } {
+type Pixels = { w: number; h: number; a: Uint8Array; rgba: Buffer };
+/** Each file is decoded once: the atlases are read cell by cell. */
+const decoded = new Map<string, Pixels>();
+
+function alphaOf(name: string): Pixels {
+  const known = decoded.get(name);
+  if (known) return known;
   const png = PNG.sync.read(readFileSync(resolve(dir, name)));
   const a = new Uint8Array(png.width * png.height);
   for (let i = 0; i < a.length; i++) a[i] = png.data[i * 4 + 3]! > 0 ? 1 : 0;
-  return { w: png.width, h: png.height, a, rgba: png.data };
+  const px = { w: png.width, h: png.height, a, rgba: png.data };
+  decoded.set(name, px);
+  return px;
 }
 
 function sameAlpha(mask: BitMask, w: number, h: number, a: Uint8Array, what: string) {

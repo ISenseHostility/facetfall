@@ -87,6 +87,8 @@ h2 {
   inset: 0;
   display: grid;
   grid-template-rows: auto 1fr auto;
+  /* never wider than the screen, whatever is inside */
+  grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
@@ -404,7 +406,6 @@ h2 {
 
 .slot,
 .slot-btn,
-.shape-card,
 .pad-btn {
   border: 8px solid transparent;
   border-image: var(--img-ui-slot) 2 fill / 8px;
@@ -416,7 +417,6 @@ h2 {
 
 .slot.sel,
 .slot-btn.sel,
-.shape-card.sel,
 .pad-btn.active {
   border-image-source: var(--img-ui-slot-sel);
 }
@@ -482,6 +482,11 @@ h2 {
   font-weight: 400;
   color: var(--gold);
   text-transform: uppercase;
+}
+
+/* only the phone's strip has to be closed by hand */
+.tip-close {
+  display: none;
 }
 
 .empty-state {
@@ -941,6 +946,12 @@ h2 {
   display: none;
 }
 
+.rare-tag.ultra {
+  border-color: #ff9fce;
+  background: rgba(255, 111, 176, 0.2);
+  color: #ffc9e1;
+}
+
 .stone-sub {
   font-size: 16px;
   color: var(--muted);
@@ -969,7 +980,8 @@ h2 {
 
 .cut-bench {
   display: grid;
-  grid-template-columns: auto minmax(300px, auto);
+  /* fixed, so picking a cut does not move the bench */
+  grid-template-columns: auto 400px;
   grid-template-areas:
     'facet facet'
     'work picker'
@@ -1047,26 +1059,130 @@ h2 {
   color: var(--muted);
 }
 
-.picker-wrap {
+/* the chosen cut; opens the grid of all cuts */
+.cut-choice {
   grid-area: picker;
-  max-width: 690px;
+  align-self: center;
+  width: 100%;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  white-space: normal;
+}
+
+.choice-icon {
+  flex: none;
+  width: 64px;
+  height: 64px;
+}
+
+.choice-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.choice-name {
+  line-height: 20px;
+}
+
+.choice-note {
+  font-family: var(--body);
+  line-height: 18px;
+  text-transform: none;
+  color: var(--muted);
+}
+
+.btn-gold .choice-text {
+  text-align: center;
+}
+
+.btn-gold .choice-note {
+  color: inherit;
+}
+
+.choice-act {
+  color: var(--gold);
+}
+
+.cut-dialog {
+  width: min(100vw - 12px, 720px);
+  max-width: none;
+  max-height: calc(100vh - 12px);
+  max-height: calc(100dvh - 12px);
+  background: none;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.cut-dialog[open] {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  align-self: center;
 }
 
-.shape-picker {
+.cut-dialog::backdrop {
+  background: rgba(7, 5, 12, 0.76);
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dialog-head h2 {
+  font-family: var(--label);
+  font-size: 16px;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.dialog-note {
+  margin: 0;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.cut-grid {
   display: grid;
-  grid-template-columns: repeat(var(--picker-cols, 5), auto);
-  gap: 6px;
-  justify-content: center;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  min-height: 0;
+  /* only on the very smallest screens is there anything to scroll */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .shape-card {
-  display: grid;
-  place-items: center;
-  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.shape-slot {
+  position: relative;
+  border: 8px solid transparent;
+  border-image: var(--img-ui-slot) 2 fill / 8px;
+  image-rendering: pixelated;
+}
+
+.shape-card.sel .shape-slot {
+  border-image-source: var(--img-ui-slot-sel);
+}
+
+.shape-card:hover .shape-slot {
+  filter: brightness(1.2);
 }
 
 .shape-icon {
@@ -1075,27 +1191,27 @@ h2 {
   height: 64px;
 }
 
-.picker-name {
+.shape-count {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  min-width: 22px;
+  padding: 0 3px;
+  background: var(--dark);
+  color: var(--gold);
+  font-size: 16px;
+  line-height: 18px;
   text-align: center;
-  line-height: 1.2;
 }
 
-.shape-label {
-  font-family: var(--label);
+.shape-name {
   font-size: 16px;
-  text-transform: uppercase;
-}
-
-.shape-facets {
-  font-size: 16px;
-  color: var(--muted);
-}
-
-.picker-note {
-  margin: 0;
+  line-height: 16px;
   text-align: center;
-  font-size: 16px;
-  color: var(--muted);
+}
+
+.shape-card.sel .shape-name {
+  color: var(--gold);
 }
 
 .work-wrap {
@@ -1133,8 +1249,16 @@ h2 {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  touch-action: none;
   cursor: pointer;
+}
+
+/* a finger resting here is a hold: no scrolling, selecting, callout or long press */
+.hold-surface,
+.hold-surface * {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .cut-bar {
@@ -1144,6 +1268,10 @@ h2 {
 .hold-btn {
   min-width: 320px;
   min-height: 56px;
+}
+
+.hold-label {
+  pointer-events: none;
 }
 
 .hold-btn.held {
@@ -1693,7 +1821,8 @@ h2 {
 
 .mobile .tabbar .tab {
   height: 64px;
-  width: 64px;
+  flex: 0 1 64px;
+  min-width: 0;
   justify-content: center;
   padding: 0;
 }
@@ -1717,6 +1846,42 @@ h2 {
 
 .mobile .view {
   padding: 8px 6px 6px;
+}
+
+/* phone: the tip has a strip of its own above the art, so it never covers it */
+.mobile .tip-card {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  flex: none;
+  display: block;
+  width: 100%;
+  padding: 6px 44px 6px 10px;
+  background: #17111f;
+  line-height: 1.15;
+  text-align: left;
+  pointer-events: auto;
+}
+
+.mobile .tip-card strong {
+  margin-right: 8px;
+}
+
+.mobile .tip-close {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: block;
+  width: 44px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--label);
+  font-size: 16px;
+  color: var(--muted);
+  cursor: pointer;
 }
 
 .mobile .view-mine {
@@ -1763,15 +1928,6 @@ h2 {
 .mobile .tray-row .btn,
 .mobile .extract {
   min-width: 128px;
-}
-
-.mobile .wall-wrap .hint {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 10px;
-  padding: 0 8px;
-  pointer-events: none;
 }
 
 .mobile .status-row + .status-row {
@@ -1834,6 +1990,7 @@ h2 {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-start;
   gap: 4px;
 }
 
@@ -1855,30 +2012,41 @@ h2 {
   height: 18px;
 }
 
-.mobile .picker-wrap {
-  width: 100%;
-  max-width: none;
+.mobile .cut-choice {
+  gap: 8px;
 }
 
-.mobile .shape-picker {
-  display: flex;
-  gap: 4px;
-  justify-content: flex-start;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scrollbar-width: thin;
-  padding-bottom: 2px;
-}
-
-.mobile .shape-card {
-  flex: none;
-  scroll-snap-align: start;
-}
-
-.mobile .shape-icon {
+.mobile .choice-icon {
   width: 48px;
   height: 48px;
+  margin: -6px 0;
+}
+
+.mobile .cut-dialog {
+  border-width: 12px;
+  border-image-width: 12px;
+}
+
+.mobile .cut-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 4px;
+}
+
+.mobile .shape-card .shape-icon {
+  width: 48px;
+  height: 48px;
+}
+
+.mobile .shape-name {
+  font-size: 14px;
+  line-height: 14px;
+}
+
+/* so that "Portuguese" fits its card */
+@media (max-width: 380px) {
+  .mobile .shape-name {
+    letter-spacing: -0.7px;
+  }
 }
 
 .mobile .facet-pips {
@@ -1914,14 +2082,6 @@ h2 {
 
 .mobile .polish-side .prog-rows {
   margin-bottom: 2px;
-}
-
-.mobile .polish-wrap .hint {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  pointer-events: none;
 }
 
 .mobile .pads {
@@ -2051,6 +2211,30 @@ h2 {
 
 .mobile .hint {
   font-size: 16px;
+}
+
+/* a phone whose browser bars take part of the screen */
+.short .view > .hint {
+  display: none;
+}
+
+.short .stage .panel {
+  border-width: 12px;
+  border-image-width: 12px;
+}
+
+/* the pad pictures are tiny on a phone; name and number say enough */
+.short .pad-btn .pad-img {
+  display: none;
+}
+
+.short .value-line {
+  font-size: 16px;
+}
+
+.short .facet-pips .pip {
+  height: 16px;
+  font-size: 14px;
 }
 
 @media (prefers-reduced-motion: reduce) {

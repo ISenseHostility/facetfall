@@ -47,40 +47,53 @@ Portainer has credentials for `registry.jarno.cc`.
 
 ## How to play
 
-Every screen has an instruction line at the bottom. Each view shows a short tip
-the first time; *≡ → Show tips again* brings the tips back.
+Every screen says what to do next, on most of them in a line at the bottom. Mine, Smash, Cut
+and Polish show a short tip the first time; *≡ → Show tips again* brings the tips back. On a
+phone the tip is a strip above the art, so it covers nothing; close it with ✕, or it goes away
+once the job is done.
+
+On a touch screen only the first finger counts, everywhere in the game. Other fingers are
+ignored until the first one is lifted, and pinch zoom is off.
 
 | View | What you do | Input |
 |---|---|---|
-| **Mine** | Tap the rock wall as fast as you can. Only presses from the last 10 seconds count, and 70 live taps fill the meter. **Extract** unlocks 10 s after your first press and turns the live count into one sealed stone. | One press = one tap (mouse button, finger or pen). Holding, dragging and presses off the rock add nothing. |
-| **Smash** | Tap a piece of shell to knock that whole patch off. Hitting gem that is already exposed costs **−5**. Tapping empty space does nothing. The species shows once the shell starts to open. Each species has its own rough crystal shape, so you can tell them apart without relying on colour. Rubies and diamonds get a gold **Very rare** tag when they are revealed. | Tap / click |
-| **Cut** | Pick one of 15 cuts (the number of facets is in brackets): round brilliant (12), oval (12), princess (4), cushion (12), radiant (8), emerald cut (8), asscher (8), baguette (4), pear (10), heart (10), cabochon (10), marquise (8), square (4), hexagon (6) or octagon (8). The cut locks on the first facet. Press and hold: the marker sweeps along the bar. Release on green for a perfect facet. Orange, the first half of the zone, gives an okay facet (**−2**). Release on red and the facet is rough (**−4**). Only rough facets leave a visible flaw on the gem. Under the bar, green is underlined solid and orange dotted, and each facet's pip shows ✓, ≈ or ✕, so you can tell them apart without colour. There are no retries. | Hold the button, or hold Space or Enter. You may slide off the button before letting go. |
+| **Mine** | Tap the rock wall as fast as you can. Only presses from the last 10 seconds count, and 70 live taps fill the meter. **Extract** unlocks 10 s after your first press and turns the live count into one sealed stone. | One press = one tap (mouse button, one finger or pen). Holding, dragging and presses off the rock add nothing. |
+| **Smash** | Tap a piece of shell to knock that whole patch off. Hitting gem that is already exposed costs **−5**. Tapping empty space does nothing. The species shows once the shell starts to open. Each species has its own rough crystal shape, so you can tell them apart without relying on colour. Rubies and diamonds get a gold **Very rare** tag when they are revealed, and the pink diamond a pink **Ultra rare** one. | Tap / click |
+| **Cut** | **Choose a cut** opens a grid with all 20 cuts, drawn in your gem's own colours (the number of facets is in brackets): round brilliant (12), oval (12), princess (4), cushion (12), radiant (8), emerald cut (8), asscher (8), baguette (4), pear (10), heart (10), cabochon (10), marquise (8), trillion (9), rose (12), briolette (8), Portuguese (16), old mine (8), square (4), hexagon (6) or octagon (8). The cut locks on the first facet. Press and hold: the marker sweeps along the bar. Release on green for a perfect facet. Orange, the first half of the zone, gives an okay facet (**−2**). Release on red and the facet is rough (**−4**). Only rough facets leave a visible flaw on the gem. Under the bar, green is underlined solid and orange dotted, and each facet's pip shows ✓, ≈ or ✕, so you can tell them apart without colour. There are no retries. | Hold the button or the bar, or hold Space or Enter on the button. You may slide off before letting go. |
 | **Polish** | Rub back and forth or in circles over the gem. Each pass needs about six gem widths of real movement. When a pass is done, pick the next finer pad yourself: 400 Coarse → 1000 Medium → 3000 Fine. Going back to a coarser pad resets all polish to dull and costs **−2, −4, −6…** for the 1st, 2nd, 3rd backward switch. | Press and drag on the gem |
 | **Market** | Buy finished gems from the merchant or sell your own. Every offer shows species, shape, score, grade and the exact price. | Tap |
 | **Collection** | Kept and bought gems, 12 per page, with the full history of each and a Sell button. | Tap |
 
 **Grades:** S 95–100, A 85–94, B 70–84, C 55–69, D 40–54, F 0–39.
 
-**Species:** 12. Rarer stones come out of the wall less often, and the merchant stocks
+**Species:** 20. Rarer stones come out of the wall less often, and the merchant stocks
 them less often too. Base prices follow rough real per-carat prices (agate about $2,
-diamond about $5,500), compressed so cheap stones still pay: price ∝ real price^0.6.
-They are scaled so that the average stone, counting rarity, is worth about 180, the
-same as when every species was equally common. Rarity and prices are in `balance.ts`.
+diamond about $5,500, pink diamond about $100,000), compressed so cheap stones still
+pay: price ∝ real price^0.6. They are scaled so that the average stone, counting rarity,
+is worth about 180. Rarity and prices are in `balance.ts`.
 
 | Species | Rough crystal | Rarity (chance per stone) | Base price |
 |---|---|---|---|
-| Agate | sliced nodule with bands (flat base, domed top) | common (16%) | 15 |
-| Lapis lazuli | blocky chunk with gold flecks | common (12%) | 20 |
-| Turquoise | lumpy nugget with dark veins | common (12%) | 35 |
-| Amethyst | crystal point | common (15%) | 55 |
-| Garnet | round, many-faced ball | uncommon (11%) | 75 |
-| Topaz | leaning prism with a chisel point | uncommon (9%) | 125 |
-| Opal | smooth bean with flashes of colour | scarce (6%) | 180 |
-| Aquamarine | slanted prism with flat ends | scarce (7%) | 250 |
-| Sapphire | lying hexagonal barrel | rare (4%) | 700 |
-| Emerald | upright prism column | rare (4%) | 850 |
-| Ruby | flat trigonal tablet | very rare (2%) | 1100 |
-| Diamond | octahedron | very rare (2%) | 1600 |
+| Agate | sliced nodule with bands (flat base, domed top) | common (11%) | 15 |
+| Lapis lazuli | blocky chunk with gold flecks | common (8%) | 20 |
+| Labradorite | broken slab with a blue-green flash | common (7.5%) | 25 |
+| Turquoise | lumpy nugget with dark veins | common (8%) | 35 |
+| Citrine | point at both ends | common (9%) | 50 |
+| Amethyst | crystal point | common (10%) | 55 |
+| Moonstone | smooth egg with a blue sheen | uncommon (6.4%) | 65 |
+| Garnet | round, many-faced ball | uncommon (6%) | 75 |
+| Topaz | leaning prism with a chisel point | uncommon (4.5%) | 125 |
+| Peridot | wedge | uncommon (4.5%) | 130 |
+| Opal | smooth bean with flashes of colour | scarce (3.5%) | 180 |
+| Tourmaline | bundle of three rods, pink to green | scarce (3.5%) | 220 |
+| Aquamarine | slanted prism with flat ends | scarce (3.5%) | 250 |
+| Moissanite | six-sided pyramid | scarce (3.1%) | 340 |
+| Tanzanite | slanted blade | scarce (3.1%) | 390 |
+| Sapphire | lying hexagonal barrel | rare (2.8%) | 700 |
+| Emerald | upright prism column | rare (2.8%) | 850 |
+| Ruby | flat trigonal tablet | very rare (1.3%) | 1100 |
+| Diamond | octahedron | very rare (1.3%) | 1600 |
+| Pink diamond | six-pointed star | **ultra rare** (0.2%) | 9000 |
 
 The cut does not change the price.
 
@@ -98,8 +111,8 @@ Every tunable number is in [`src/core/balance.ts`](src/core/balance.ts):
 - `smash`: gem-hit penalty, number of shell patches, minimum patch size
 - `cut`: red and orange penalties, sweep time, number of steps, zone width and how much of it is orange, result and rotation timing
 - `polish`: travel per pass, regression step, rubbing filters (jitter, jump, speed limits)
-- `rarity`: how often each species is mined or stocked (weights out of 100)
-- `veryRare`: species tagged *Very rare* when their shell opens
+- `rarity`: how often each species is mined or stocked (weights out of 1000)
+- `veryRare`, `ultraRare`: species tagged *Very rare* or *Ultra rare* when their shell opens
 - `market`: starting coins, base prices, price curve, buy markup, merchant stock size and score range
 - `collection`: page size and capacity
 
@@ -140,7 +153,7 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
     rough shape fits)
   - a rough crystal per species (`art-src/crystals.py`: shape, facet shading, palette and surface
     pattern; the original four use the `GEMS` palettes from `items.py`)
-  - the 15 cuts (`art-src/gemcuts.py`: facet planes, cutting order, finished-gem shading)
+  - the 20 cuts (`art-src/gemcuts.py`: facet planes, cutting order, finished-gem shading)
   - two finished-gem atlases, `gems_icon.png` and `gems_work.png`: one 32×32 cell per
     species (row) and cut (column)
   - the cut geometry in `src/generated/masks.ts`, which the game uses to cut and to draw flaws
@@ -156,7 +169,7 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
 
 ```sh
 npm run typecheck  # strict TypeScript
-npm test           # Vitest: rules, saves, assets (83 tests)
+npm test           # Vitest: rules, saves, assets (89 tests)
 npm run build && npm run e2e   # browser play-through
 ```
 
@@ -165,14 +178,16 @@ npm run build && npm run e2e   # browser play-through
 - **Mining:** a tap at 0 ms expires at exactly 10 000 ms; a tap at 1 ms still counts then; an
   empty window cannot extract; taps cannot be reused.
 - **Smash:** rock, gem and empty pixels classify correctly; patch sizes; save and reload of a half-open shell.
-- **Cut:** one release per facet for all 15 cuts; zone edges (red, orange, green); orange costs 2 and
+- **Cut:** one release per facet for all 20 cuts; the next gem can be cut right after the last facet
+  of one; zone edges (red, orange, green); orange costs 2 and
   leaves no flaw; red misses leave a visible flaw on every facet of every cut; old saves load with their
   clean facets counted as perfect; cancel; duplicate releases.
 - **Polish:** stationary rubbing gives nothing; grit skipping is blocked; repeated regressions;
   save recovery; completion; a perfect run keeps the ceiling.
 - **Market:** pricing; insufficient funds; buy then sell; double trades.
-- **Rarity:** species are drawn in proportion to their weights; the four dearest stones are the four
-  rarest and are the ones tagged *Very rare*; the rarity-weighted average price stays near 180.
+- **Rarity:** species are drawn in proportion to their weights; the five dearest stones are the five
+  rarest; ruby and diamond are tagged *Very rare* and the pink diamond, about 1 stone in 500,
+  *Ultra rare*; the rarity-weighted average price stays near 180.
 - **Full example:** 63 taps → 90/A → 85/A → 77/B → 71/B → ruby sells for 1,245, with one wallet credit.
 - **Assets:** masks equal the PNG alpha (atlas cells included); clean facets carve exactly the shipped
   outline of every cut; every rough holds every cut; the wall has no geode or gem colours.
@@ -180,8 +195,11 @@ npm run build && npm run e2e   # browser play-through
 **`npm run e2e`** ([`scripts/e2e.cjs`](scripts/e2e.cjs)) plays the whole game in Chromium:
 
 - **Desktop:** 1280×800 with a mouse, following the worked example above exactly (heart cut).
-- **Phone:** 390×844 with touch, including two-finger and slide-off releases and one orange release
-  (pear cut, picked from the sideways-scrolling cut strip).
+- **Phone:** 390×844 with touch, including several fingers at once, a hold on the button itself,
+  slide-off releases and one orange release (pear cut).
+- **Next rough:** cuts gems back to back without leaving the bench, by touch and by mouse.
+- **Phone sizes:** a first visit to every workbench on four screens from 360×640 to 430×932. The tips
+  cover nothing, the hold button is in view and the cut grid fits without scrolling.
 - **Reduced motion:** a short extra run.
 - **Inputs are real** pointer and touch events. The page's `window.facetfall` handle is used only to
   read state and to choose where to aim.
@@ -197,7 +215,8 @@ Environment variables:
 | Variable | Effect |
 |---|---|
 | `E2E_URL` | Test an already running server instead of starting `vite preview` |
-| `E2E_ONLY` | Run one part only: `desktop`, `mobile` or `reduced` |
+| `E2E_ONLY` | Run one part only: `desktop`, `mobile`, `reduced`, `next` or `phones`. Parts can run at the same time, each with its own `E2E_PORT` and `E2E_OUT` |
+| `E2E_PORT` | Port for its own `vite preview` (default 4179) |
 | `E2E_OUT` | Screenshot folder |
 | `E2E_DSF` | Device scale factor of the screenshots |
 

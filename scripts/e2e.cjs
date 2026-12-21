@@ -114,11 +114,14 @@ const gradeOf = (s) => (s >= 95 ? 'S' : s >= 85 ? 'A' : s >= 70 ? 'B' : s >= 55 
 const BASE_COINS = {
   agate: 15, lapis: 20, turquoise: 35, amethyst: 55, garnet: 75, topaz: 125,
   opal: 180, aquamarine: 250, sapphire: 700, emerald: 850, ruby: 1100, diamond: 1600,
+  labradorite: 25, citrine: 50, moonstone: 65, peridot: 130, tourmaline: 220, moissanite: 340, tanzanite: 390,
+  pinkdiamond: 9000,
 };
+const RARE_TAG = { ruby: 'Very rare', diamond: 'Very rare', pinkdiamond: 'Ultra rare' };
 /** Coin amounts as the UI shows them (thousands separator). */
 const coinText = (n) => Math.round(n).toLocaleString('en-US');
-const SPECIES_NAME = /ruby|sapphire|emerald|amethyst|diamond|topaz|garnet|aquamarine|opal|turquoise|agate|lapis/i;
-const CUT_COUNT = 15;
+const SPECIES_NAME = /ruby|sapphire|emerald|amethyst|diamond|topaz|garnet|aquamarine|opal|turquoise|agate|lapis|moonstone|labradorite|tourmaline|citrine|peridot|tanzanite|moissanite/i;
+const CUT_COUNT = 20;
 const sellPrice = (sp, score) => Math.round(BASE_COINS[sp] * (0.25 + 1.75 * (score / 100) ** 2));
 
 async function go(page, input, view, mobile) {
@@ -196,6 +199,8 @@ async function mine(page, input, { taps, mobile, label }) {
   await tapLocator(page, input, page.locator('.mine-status'));
   let st = await page.evaluate(() => window.facetfall.game.mining.snapshot(performance.now()));
   check(!st.started && st.live === 0, 'off-wall and UI presses do not start an attempt');
+  if (mobile) await tipCheck(page, `${label} mine`, '.wall-canvas');
+  const wall0 = await boxOf(page, '.wall-canvas');
   // first press: a long drag still counts once
   const a = await wallClient(page, pick(1));
   await input.down(a.x, a.y);
@@ -206,6 +211,7 @@ async function mine(page, input, { taps, mobile, label }) {
   await input.up();
   st = await page.evaluate(() => window.facetfall.game.mining.snapshot(performance.now()));
   check(st.started && st.live === 1, `one press (held and dragged) counts once (live=${st.live})`);
+  if (mobile) check((await boxOf(page, '.wall-canvas')) === wall0, 'the wall does not move when the digging starts');
   const t0 = Date.now();
   await sleep(300);
   // spread the taps over ~7 s by the clock (touch dispatch is slower than mouse)
@@ -294,6 +300,7 @@ async function smash(page, input, id, { mobile, label, gemHits, retapSame }) {
   check(cls.filter((c) => c.kind === 'gem').length === 0, 'no crystal is visible before the first hit');
   check(!(await page.locator('.stone-name').textContent()).match(SPECIES_NAME), 'species is hidden while sealed');
   await shot(page, `${label}-smash-sealed`);
+  if (mobile) await tipCheck(page, `${label} smash`, '.stone-canvas');
   const count = await page.evaluate((id) => window.facetfall.probe.patchCount(id), id);
   check(count >= 8 && count <= 12, `shell has about 10 patches (${count})`);
   const geom = await smashGeom(page);
@@ -346,10 +353,10 @@ async function smash(page, input, id, { mobile, label, gemHits, retapSame }) {
   check((await page.locator('.stone-name').textContent()).match(SPECIES_NAME), 'species revealed once the shell opens');
   {
     const sp = (await stoneOf(page, id)).species;
-    const veryRare = sp === 'ruby' || sp === 'diamond';
+    const want = RARE_TAG[sp];
     const tag = page.locator('.smash-side .rare-tag');
-    check((await tag.isVisible()) === veryRare, `"Very rare" tag ${veryRare ? 'shown' : 'hidden'} for ${sp}`);
-    if (veryRare) check(/very rare/i.test(await tag.textContent()), 'tag reads Very rare');
+    check((await tag.isVisible()) === !!want, `rare tag ${want ? 'shown' : 'hidden'} for ${sp}`);
+    if (want) check((await tag.textContent()) === want, `tag reads ${want}`);
   }
   if (retapSame) {
     // the pixel just exposed under the strike, if it is gem, must now hurt
@@ -425,6 +432,29 @@ async function smash(page, input, id, { mobile, label, gemHits, retapSame }) {
   return scoreOf(done);
 }
 
+// ------------------------------------------------------------------ tips
+
+/** Phone: the first-time tip is showing, and covers neither the art nor any control. */
+async function tipCheck(page, what, art) {
+  const r = await page.evaluate((art) => {
+    const tip = document.querySelector('.tip-card:not([hidden])');
+    if (!tip) return null;
+    const t = tip.getBoundingClientRect();
+    const hit = [];
+    for (const el of document.querySelectorAll(`${art}, .stage .panel, .stage .cut-bar, .stage .btn, .stage .hint, .topbar, .tabbar`)) {
+      const b = el.getBoundingClientRect();
+      if (!b.width || !b.height) continue;
+      if (t.left < b.right - 1 && b.left < t.right - 1 && t.top < b.bottom - 1 && b.top < t.bottom - 1) hit.push(el.className);
+    }
+    const a = document.querySelector(art).getBoundingClientRect();
+    return { hit, art: Math.round(a.width), h: Math.round(t.height) };
+  }, art);
+  check(!!r && r.hit.length === 0, `${what}: the tip covers nothing ${JSON.stringify(r)}`);
+  return r;
+}
+
+const boxOf = (page, sel) => page.locator(sel).first().evaluate((e) => JSON.stringify(e.getBoundingClientRect()));
+
 // ------------------------------------------------------------------ cut
 
 async function holdButton(page) {
@@ -445,9 +475,9 @@ async function layoutCheck(page, what) {
   const bad = await page.evaluate(() => {
     const stage = document.querySelector('.stage').getBoundingClientRect();
     const out = [];
-    for (const el of document.querySelectorAll('.stage button, .stage canvas, .stage .bar, .stage .rows, .stage .shape-picker')) {
+    for (const el of document.querySelectorAll('.stage button, .stage canvas, .stage .bar, .stage .rows')) {
       if (el.closest('.rows') && !el.classList.contains('rows')) continue; // scrolls inside the list
-      if (el.closest('.shape-picker') && !el.classList.contains('shape-picker')) continue; // the phone's cut strip scrolls sideways
+      if (el.closest('dialog')) continue; // on top of everything: see dialogCheck
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       if (getComputedStyle(el).visibility === 'hidden') continue;
@@ -462,22 +492,81 @@ async function layoutCheck(page, what) {
   section = prev;
 }
 
+/** The open cut dialog: on screen as a whole, every card visible without scrolling, nothing overlapping. */
+async function dialogCheck(page, what) {
+  const r = await page.evaluate(() => {
+    const d = document.querySelector('.cut-dialog').getBoundingClientRect();
+    const g = document.querySelector('.cut-grid');
+    const gr = g.getBoundingClientRect();
+    const cards = [...g.querySelectorAll('.shape-card')].map((c) => c.getBoundingClientRect());
+    const out = cards.filter((c) => c.left < gr.left - 1 || c.right > gr.right + 1 || c.top < gr.top - 1 || c.bottom > gr.bottom + 1).length;
+    const wide = [...g.querySelectorAll('.shape-name')].filter((n) => n.scrollWidth > n.clientWidth + 1 || n.getBoundingClientRect().width > cards[0].width + 1).length;
+    return { inside: d.left >= 0 && d.top >= 0 && d.right <= innerWidth && d.bottom <= innerHeight, scroll: g.scrollHeight - g.clientHeight, out, wide, n: cards.length };
+  });
+  check(r.inside && r.n === CUT_COUNT, `${what}: the dialog with all ${r.n} cuts is on screen`);
+  check(r.scroll <= 0 && r.out === 0 && r.wide === 0, `${what}: every cut is visible without scrolling (${JSON.stringify(r)})`);
+}
+
+/** Pick a cut the way a player does: open the grid, press the card. Returns the number of facets. */
+async function pickCut(page, input, id, shape, onOpen) {
+  await tapLocator(page, input, page.locator('.cut-choice'));
+  await page.waitForSelector('.cut-dialog[open]');
+  await sleep(120);
+  if (onOpen) await onOpen();
+  const card = page.locator(`.shape-card[data-shape="${shape}"]`);
+  const [, label, n] = /^(.*), (\d+) facets/.exec(await card.getAttribute('aria-label'));
+  await tapLocator(page, input, card);
+  await sleep(150);
+  check((await page.locator('.cut-dialog[open]').count()) === 0, 'picking a cut closes the dialog');
+  const s = await stoneOf(page, id);
+  check(s.cut.shape === shape && (await page.locator('.choice-name').textContent()) === label, `cut chosen: ${s.cut.shape} (${n} facets), shown on the bench as ${label}`);
+  return Number(n);
+}
+
 async function cut(page, input, id, { label, shape, plan, mobile }) {
   section = `${label} cut`;
   await sleep(150);
-  check((await page.locator('.shape-card').count()) === CUT_COUNT, `${CUT_COUNT} cut previews offered`);
   await shot(page, `${label}-cut-pick`);
   // pressing before a shape is chosen does nothing
   let hb = await holdButton(page);
   await input.hold(hb.x, hb.y, 100);
   check((await stoneOf(page, id)).cut.facets.length === 0, 'no facet without a shape');
-  const card = page.locator(`.shape-card[data-shape="${shape}"]`);
-  await tapLocator(page, input, card);
-  await sleep(100);
+  // change of mind: pick one, open the grid again, close it, then take the real one
+  await pickCut(page, input, id, 'square', async () => {
+    await dialogCheck(page, label);
+    await page.screenshot({ path: path.join(OUT, `${label}-cut-dialog.png`) });
+  });
+  await tapLocator(page, input, page.locator('.cut-choice'));
+  await page.waitForSelector('.cut-dialog[open]');
+  check((await page.locator('.shape-card[aria-pressed="true"]').getAttribute('data-shape')) === 'square', 'the grid marks the current cut');
+  await tapLocator(page, input, page.locator('.dialog-close'));
+  await sleep(150);
+  check((await page.locator('.cut-dialog[open]').count()) === 0 && (await stoneOf(page, id)).cut.shape === 'square', 'closing the grid keeps the current cut');
+  // the other ways out: a press beside the dialog and, with a keyboard, Escape
+  const ways = [['a press beside the grid', () => (mobile ? input.tap(2, 2) : page.mouse.click(4, 400))]];
+  if (!mobile) ways.push(['Escape', () => page.keyboard.press('Escape')]);
+  for (const [how, leave] of ways) {
+    await tapLocator(page, input, page.locator('.cut-choice'));
+    await page.waitForSelector('.cut-dialog[open]');
+    await leave();
+    await sleep(150);
+    check((await page.locator('.cut-dialog[open]').count()) === 0 && (await stoneOf(page, id)).cut.shape === 'square', `${how} closes it too, and the cut stays`);
+  }
+  if (!mobile) {
+    // Space picks the focused cut and must not start the marker behind the grid
+    await tapLocator(page, input, page.locator('.cut-choice'));
+    await page.waitForSelector('.cut-dialog[open]');
+    await page.keyboard.down('Space');
+    await sleep(80);
+    const held = await page.evaluate(() => window.facetfall.probe.cutStep());
+    await page.keyboard.up('Space');
+    await sleep(150);
+    const s0 = await stoneOf(page, id);
+    check(held === null && s0.cut.facets.length === 0 && (await page.locator('.cut-dialog[open]').count()) === 0, 'Space in the grid picks a cut without cutting');
+  }
+  const n = await pickCut(page, input, id, shape);
   let s = await stoneOf(page, id);
-  const n = Number(/(\d+) facets/.exec((await card.getAttribute('aria-label')) ?? '')?.[1]);
-  check(s.cut.shape === shape && n >= 4, `shape chosen: ${s.cut.shape} (${n} facets)`);
-  check((await card.getAttribute('aria-pressed')) === 'true', 'the chosen cut is marked pressed');
+  if (mobile) await tipCheck(page, `${label} cut`, '.work-canvas');
   check((await page.locator('.facet-pips > *').count()) === n, 'one pip per facet');
   const score0 = scoreOf(s);
   let reds = 0;
@@ -493,7 +582,22 @@ async function cut(page, input, id, { label, shape, plan, mobile }) {
       page.waitForFunction((t) => (window.facetfall.probe.cutStep() ?? -1) >= t, target, { polling: 'raf', timeout: 5000 });
     // aim at the first green (perfect) step: the release lands on it or a step later
     const green = zone.perfectStart;
-    if (kind === 'instant') {
+    if (kind === 'button') {
+      // the finger stays on the button for the whole hold; the phone's own long press must stay out of it
+      await page.evaluate(() => {
+        window.__hold = [];
+        for (const t of ['touchstart', 'contextmenu', 'pointercancel', 'lostpointercapture', 'pointerup'])
+          window.addEventListener(t, (e) => window.__hold.push(`${t}:${e.target.className}:${e.defaultPrevented}`), { once: t === 'touchstart' });
+      });
+      await input.down(hb.x, hb.y);
+      await sleep(60);
+      check((await page.locator('.hold-label').textContent()) === 'Release on green' && (await page.evaluate(() => window.facetfall.probe.cutStep())) !== null, 'pressing the button itself starts the marker');
+      await waitStep(green);
+      await input.up();
+      const all = await page.evaluate(() => window.__hold);
+      const ev = all.slice(0, all.findIndex((e) => e.startsWith('pointerup'))); // the release itself ends the capture
+      check(ev.length === 1 && /^touchstart:.*hold-btn.*:true$/.test(ev[0]), `the hold on the button is never taken over by the browser (${ev.join(' ')})`);
+    } else if (kind === 'instant') {
       await input.hold(hb.x, hb.y, 0);
     } else if (kind === 'early') {
       await input.down(hb.x, hb.y);
@@ -659,6 +763,7 @@ async function polish(page, input, id, { label, regressions }) {
   const score0 = scoreOf(s);
   check(s.polish.pad === 0 && s.polish.passes === 0, 'starts dull on the 400 pad');
   await shot(page, `${label}-polish-start`);
+  if (label === 'mobile') await tipCheck(page, `${label} polish`, '.polish-canvas');
   const geom = await polishGeom(page, id);
   const feltW = geom.box.width;
   const rad = Math.max(2, geom.width * 0.22);
@@ -1013,10 +1118,15 @@ async function mobileRun(browser) {
   await page.goto(`${BASE}?reset#mine`);
   await page.waitForFunction(() => !!window.facetfall);
   await sleep(300);
+  await oneFinger(page, input);
+  await page.evaluate(() => window.facetfall.app.tips.reset()); // a first visit again
+  await page.goto(`${BASE}?reset#mine`);
+  await page.waitForFunction(() => !!window.facetfall);
+  await sleep(300);
   const id = await mine(page, input, { taps: 45, mobile: true, label });
   await tapLocator(page, input, page.locator('.reward button', { hasText: 'Smash' }));
   await smash(page, input, id, { mobile: true, label, gemHits: 1, retapSame: true });
-  await cut(page, input, id, { label, shape: 'pear', mobile: true, plan: ['green', 'two-finger', 'off-button', 'leave-then-green', 'okay'] });
+  await cut(page, input, id, { label, shape: 'pear', mobile: true, plan: ['button', 'two-finger', 'off-button', 'leave-then-green', 'okay'] });
   const score = await polish(page, input, id, { label, regressions: 0 });
   section = 'mobile keep';
   await page.waitForSelector('.finish-panel:not([hidden])');
@@ -1051,6 +1161,161 @@ async function mobileRun(browser) {
   await ctx.close();
 }
 
+/** Phone: only the first finger on the screen counts, wherever the others land. */
+async function oneFinger(page, input) {
+  section = 'one finger';
+  const pts = await wallPoints(page);
+  const at = (i) => wallClient(page, pts.on[(i * 7919) % pts.on.length]);
+  const live = () => page.evaluate(() => window.facetfall.game.mining.snapshot(performance.now()).live);
+  const [a, b, c] = [await at(1), await at(2), await at(3)];
+  const f1 = { ...a, id: 1 };
+  await input.touchEvent('touchStart', [f1, { ...b, id: 2 }, { ...c, id: 3 }]);
+  await input.touchEvent('touchEnd', []);
+  await sleep(60);
+  check((await live()) === 1, `three fingers at once dig once (${await live()})`);
+  // one finger resting, a second one drumming
+  await input.touchEvent('touchStart', [f1]);
+  for (let i = 0; i < 5; i++) {
+    const f2 = { ...(await at(i + 4)), id: 2 };
+    await input.touchEvent('touchStart', [f1, f2]);
+    await sleep(20);
+    await input.touchEvent('touchEnd', [f2]);
+    await sleep(20);
+  }
+  check((await live()) === 2, `a second finger drumming while the first rests adds nothing (${await live()})`);
+  // the second finger cannot press buttons either
+  const tab = await page.locator('.tabbar .tab[data-view="market"]').boundingBox();
+  const f2 = { x: tab.x + tab.width / 2, y: tab.y + tab.height / 2, id: 2 };
+  await input.touchEvent('touchStart', [f1, f2]);
+  await sleep(30);
+  await input.touchEvent('touchEnd', [f2]);
+  await sleep(150);
+  check((await page.evaluate(() => window.facetfall.app.current)) === 'mine', 'a second finger cannot press a button');
+  await input.touchEvent('touchEnd', []);
+  await sleep(30);
+  for (let i = 0; i < 3; i++) {
+    const p = await at(i + 20);
+    await input.tap(p.x, p.y);
+  }
+  await sleep(60);
+  check((await live()) === 5, `single taps count again as soon as all fingers are up (${await live()})`);
+}
+
+/** A stone with its shell off, made through the rules so the browser time goes to what is under test. */
+const makeRough = (page) =>
+  page.evaluate(() => {
+    const { game: g, probe } = window.facetfall;
+    const t = performance.now();
+    g.mineTap(t - 10500);
+    for (let i = 0; i < 70; i++) g.mineTap(t - 100);
+    const id = g.extract(t).stone.id;
+    for (let i = 0; i < 1024 && g.stone(id).stage !== 'rough'; i++) {
+      const c = probe.classify(id, i % 32, Math.floor(i / 32));
+      if (c && c.kind === 'rock') g.strike(id, i % 32, Math.floor(i / 32));
+    }
+    return id;
+  });
+
+/** One perfect facet with a real hold. */
+async function perfectFacet(page, input, id) {
+  const zone = await page.evaluate((id) => window.facetfall.game.zoneFor(window.facetfall.game.state.stones[id]), id);
+  const n = (await stoneOf(page, id)).cut.facets.length;
+  const hb = await holdButton(page);
+  await input.down(hb.x, hb.y);
+  await page.waitForFunction((t) => (window.facetfall.probe.cutStep() ?? -1) >= t, zone.perfectStart, { polling: 'raf', timeout: 5000 }).catch(() => {});
+  await input.up();
+  await sleep(60);
+  return (await stoneOf(page, id)).cut.facets.length === n + 1;
+}
+
+/** Cut one gem, press "Next rough" and cut the next one without leaving the view. */
+async function nextRoughRun(page, input, label) {
+  section = `${label} next rough`;
+  await page.goto(`${BASE}?reset#cut`);
+  await page.waitForFunction(() => !!window.facetfall);
+  const ids = [await makeRough(page), await makeRough(page), await makeRough(page)];
+  // the second time, "Next rough" is pressed while the last facet is still being shown
+  for (const [k, wait] of [[0, 1300], [1, 0]]) {
+    const n = await pickCut(page, input, ids[k], 'baguette');
+    for (let i = 0; i < n; i++) {
+      check(await perfectFacet(page, input, ids[k]), `gem ${k + 1}: facet ${i + 1} cut`);
+      if (i < n - 1) await sleep(1250);
+    }
+    await sleep(wait);
+    await tapLocator(page, input, page.locator('.done-panel button', { hasText: 'Next rough' }));
+    await sleep(150);
+    check((await page.evaluate(() => window.facetfall.game.current('cut').id)) === ids[k + 1], `gem ${k + 2} is on the bench`);
+  }
+  await pickCut(page, input, ids[2], 'trillion');
+  check(await perfectFacet(page, input, ids[2]), 'the next rough can be cut straight away');
+}
+
+/** First visits on phones of several sizes: tips beside the art, controls on screen, the whole cut grid in view. */
+async function phonesRun(browser) {
+  await Promise.all(
+    [[390, 664], [360, 640], [412, 732], [430, 932]].map(async ([width, height]) => {
+      const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: DSF, hasTouch: true, isMobile: true });
+      const page = await ctx.newPage();
+      const name = `${width}x${height}`;
+      const results = [];
+      const note = async (what, art) => {
+        await sleep(200);
+        await page.screenshot({ path: path.join(OUT, `phone-${name}-${what}.png`) });
+        const wide = await page.evaluate(() => document.querySelector('.app').scrollWidth - innerWidth);
+        results.push(() => check(wide <= 0, `${name} ${what}: nothing sticks out sideways (${wide}px)`));
+        if (art) await tipCheck(page, `${name} ${what}`, art);
+      };
+      section = 'phones';
+      await page.goto(`${BASE}?reset#mine`);
+      await page.waitForFunction(() => !!window.facetfall);
+      await note('mine', '.wall-canvas');
+      await page.evaluate(() => {
+        const { game: g, app } = window.facetfall;
+        g.mineTap(performance.now() - 10500);
+        g.mineTap(performance.now() - 100);
+        g.extract(performance.now());
+        app.go('smash');
+      });
+      await note('smash', '.stone-canvas');
+      const id = await makeRough(page);
+      await page.evaluate((id) => {
+        window.facetfall.game.setActive('cut', id);
+        window.facetfall.app.go('cut');
+      }, id);
+      await note('cut-pick');
+      await page.locator('.cut-choice').tap();
+      await sleep(150);
+      await page.screenshot({ path: path.join(OUT, `phone-${name}-cut-dialog.png`) });
+      await dialogCheck(page, name);
+      await page.locator('.shape-card[data-shape="round"]').tap();
+      await note('cut', '.work-canvas');
+      const hb = await page.locator('.hold-btn').boundingBox();
+      const stage = await page.locator('.stage').boundingBox();
+      check(hb.y + hb.height <= stage.y + stage.height && hb.x >= 0 && hb.x + hb.width <= width, `${name}: the hold button is fully in view without scrolling`);
+      await page.evaluate((id) => {
+        const { game: g, app } = window.facetfall;
+        for (let i = 0; i < 12; i++) g.commitFacet(id, g.zoneFor(g.stone(id)).perfectStart);
+        g.setActive('polish', id);
+        app.go('polish');
+      }, id);
+      await note('polish', '.polish-canvas');
+      for (const r of results) r();
+      await ctx.close();
+    }),
+  );
+}
+
+async function nextRun(browser) {
+  let ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: DSF, hasTouch: true, isMobile: true });
+  let page = await ctx.newPage();
+  await nextRoughRun(page, new Input(page, true, await ctx.newCDPSession(page)), 'touch');
+  await ctx.close();
+  ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: DSF });
+  page = await ctx.newPage();
+  await nextRoughRun(page, new Input(page, false, null), 'mouse');
+  await ctx.close();
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const server = await startServer();
@@ -1060,6 +1325,8 @@ async function mobileRun(browser) {
     if (!ONLY || ONLY === 'desktop') await desktopRun(browser);
     if (!ONLY || ONLY === 'mobile') await mobileRun(browser);
     if (!ONLY || ONLY === 'reduced') await reducedMotionRun(browser);
+    if (!ONLY || ONLY === 'next') await nextRun(browser);
+    if (!ONLY || ONLY === 'phones') await phonesRun(browser);
   } catch (e) {
     failures++;
     console.error(`  FAIL ${section}: ${e && e.stack ? e.stack : e}`);

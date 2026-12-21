@@ -1,14 +1,15 @@
 import { toNative } from '../../core/masks';
 import { buildShell } from '../../core/shell';
 import type { Stone } from '../../core/types';
-import type { App, Layout, View } from '../app';
+import { artScale, artStep, type App, type Layout, type View } from '../app';
 import { assetUrl, ctx2d } from '../assets';
 import { blit, patchPixels, renderShell } from '../art';
 import { stoneIcon } from '../art';
 import { clear, h, setText } from '../dom';
 import { play } from '../sound';
+import { TipCard } from '../tip';
 import { button, label, panel, ScoreLine } from '../widgets';
-import { idTag, isVeryRare, speciesName } from './names';
+import { idTag, rareLabel, speciesName } from './names';
 
 interface Chip {
   x: number;
@@ -28,14 +29,14 @@ export class SmashView implements View {
   private wrap: HTMLElement;
   private hammer: HTMLImageElement;
   private pedestal: HTMLImageElement;
-  private tip: HTMLElement;
+  private tip: TipCard;
   private bench: HTMLElement;
   private empty: HTMLElement;
   private side: HTMLElement;
   private queueIcons = h('div', { class: 'queue-icons' });
   private queueText = h('span', { class: 'queue-text num' });
   private stoneName = h('span', { class: 'stone-name' });
-  private rareTag = h('span', { class: 'rare-tag', hidden: true }, 'Very rare');
+  private rareTag = h('span', { class: 'rare-tag', hidden: true });
   private stoneSub = h('div', { class: 'stone-sub' });
   private scoreLine = new ScoreLine();
   private pips = h('div', { class: 'pips' });
@@ -44,6 +45,7 @@ export class SmashView implements View {
   private hint = h('p', { class: 'hint outlined' });
   private m = 6;
   private scale = 8;
+  private mobile = false;
   private chips: { t0: number; list: Chip[] }[] = [];
   private cracks: { t0: number; pts: [number, number][] }[] = [];
   private flashT0 = -1;
@@ -64,13 +66,8 @@ export class SmashView implements View {
       this.hammer.classList.remove('swing');
     });
     this.pedestal = h('img', { class: 'pedestal', src: assetUrl('pedestal'), alt: '' });
-    this.tip = h(
-      'div',
-      { class: 'tip-card outlined' },
-      h('strong', null, 'Break the shell'),
-      h('span', null, 'Each tap on rock knocks off that piece. Hit fresh rock: tapping the gem itself costs 5 points.'),
-    );
-    this.wrap = h('div', { class: 'stone-wrap' }, this.canvas, this.hammer, this.tip);
+    this.tip = new TipCard(app, 'smash', 'Break the shell', 'Tap rock to knock off a piece. Hitting the gem costs 5 points.');
+    this.wrap = h('div', { class: 'stone-wrap' }, this.canvas, this.hammer);
     this.rockRow.append(label('Rock left'), this.pips, this.rockText);
     this.rockPanel = panel('rock-panel', this.rockRow);
     this.bench = h('div', { class: 'smash-bench' }, this.wrap, this.pedestal, this.rockPanel);
@@ -103,6 +100,7 @@ export class SmashView implements View {
   mount(signal: AbortSignal): void {
     this.canvas.addEventListener('pointerdown', (e) => this.onPress(e), { signal });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+    this.tip.mount();
     this.dirty = true;
   }
 
@@ -114,6 +112,8 @@ export class SmashView implements View {
   }
 
   layout(l: Layout): void {
+    this.mobile = l.mobile;
+    this.tip.place(l.mobile, this.el, this.wrap);
     // Phone: the rock counter moves into the side panel to save a panel frame.
     if (l.mobile) {
       this.sideRock.appendChild(this.rockRow);
@@ -129,13 +129,13 @@ export class SmashView implements View {
     this.ctx = ctx2d(this.canvas);
     const availW = l.mobile ? l.stageW - 16 : l.stageW - 420;
     const availH = l.mobile ? l.stageH - 330 : l.stageH - 230;
-    this.applyScale(Math.max(2, Math.min(10, Math.floor(Math.min(availW / n, availH / n)))));
+    this.applyScale(Math.max(2, Math.min(10, artScale(Math.min(availW / n, availH / n), l.mobile))));
     this.dirty = true;
   }
 
   shrink(): boolean {
     if (this.scale <= 2) return false;
-    this.applyScale(this.scale - 1);
+    this.applyScale(this.scale - artStep(this.mobile));
     return true;
   }
 
@@ -172,8 +172,9 @@ export class SmashView implements View {
     if (r.target.kind === 'rock') {
       play('rock');
       this.burst(stone, r.target.patch, x, y, now);
-      if (wasSealed && isVeryRare(stone.species)) {
-        this.app.pop(`Very rare! It's ${speciesName(stone.species)}!`, e.clientX, e.clientY - 30, 'rare');
+      const rare = rareLabel(stone.species);
+      if (wasSealed && rare) {
+        this.app.pop(`${rare}! It's ${speciesName(stone.species)}!`, e.clientX, e.clientY - 30, 'rare');
         play('rare');
       } else if (wasSealed) this.app.pop(`It's ${speciesName(stone.species)}!`, e.clientX, e.clientY - 30, 'good');
       if (r.finished) {
@@ -182,7 +183,7 @@ export class SmashView implements View {
         this.lastKey = '';
         this.render();
         play('done');
-        this.app.toast(`${isVeryRare(stone.species) ? 'Very rare! ' : ''}${speciesName(stone.species, true)} revealed. Ready to cut.`, 'good');
+        this.app.toast(`${rare ? `${rare}! ` : ''}${speciesName(stone.species, true)} revealed. Ready to cut.`, 'good');
       }
     } else {
       play('gemhit');
@@ -264,6 +265,7 @@ export class SmashView implements View {
           ),
         );
       }
+      this.tip.update(false);
       setText(this.hint, 'Nothing to smash yet.');
       return;
     }
@@ -284,7 +286,10 @@ export class SmashView implements View {
       setText(this.queueText, `${queue.length} left`);
       const known = g.speciesKnown(stone);
       setText(this.stoneName, known ? speciesName(stone.species, true) : 'Sealed stone');
-      this.rareTag.hidden = !(known && isVeryRare(stone.species));
+      const rare = known ? rareLabel(stone.species) : null;
+      this.rareTag.hidden = !rare;
+      setText(this.rareTag, rare ?? '');
+      this.rareTag.classList.toggle('ultra', rare === 'Ultra rare');
       clear(this.stoneSub);
       this.stoneSub.append(idTag(stone.id), ` · ${known ? (stone.stage === 'rough' ? 'rough, ready to cut' : 'opening') : 'species unknown'}`);
       this.scoreLine.set(g.score(stone), stone.maxScore);
@@ -306,7 +311,7 @@ export class SmashView implements View {
         );
       }
     }
-    this.tip.hidden = this.app.tips.has('smash') || stone.stage === 'rough';
+    this.tip.update(stone.stage !== 'rough');
     setText(
       this.hint,
       stone.stage === 'rough'

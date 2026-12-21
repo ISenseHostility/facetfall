@@ -16,6 +16,14 @@ const NAMES: Record<Species, string> = {
   turquoise: 'Turquoise',
   agate: 'Agate',
   lapis: 'Lapis lazuli',
+  moonstone: 'Moonstone',
+  labradorite: 'Labradorite',
+  tourmaline: 'Tourmaline',
+  citrine: 'Citrine',
+  peridot: 'Peridot',
+  tanzanite: 'Tanzanite',
+  moissanite: 'Moissanite',
+  pinkdiamond: 'Pink diamond',
 };
 
 /** "a ruby" / "an emerald", or "Ruby" when capitalised. */
@@ -25,9 +33,10 @@ export function speciesName(s: Species, capital = false): string {
   return /^[aeiou]/.test(n) ? `an ${n}` : `a ${n}`;
 }
 
-/** Diamond and ruby: flagged when they are revealed. */
-export function isVeryRare(s: Species): boolean {
-  return (BALANCE.veryRare as readonly string[]).includes(s);
+/** The dearest species are flagged when they are revealed; null for the rest. */
+export function rareLabel(s: Species): 'Very rare' | 'Ultra rare' | null {
+  if ((BALANCE.ultraRare as readonly string[]).includes(s)) return 'Ultra rare';
+  return (BALANCE.veryRare as readonly string[]).includes(s) ? 'Very rare' : null;
 }
 
 /** "8 perfect · 1 okay · 1 rough", leaving out grades with none. */

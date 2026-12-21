@@ -160,6 +160,8 @@ describe('cutting a gem', () => {
     expect(SHAPE_INFO.round.facets).toBe(12);
     expect(SHAPE_INFO.princess.facets).toBe(4);
     expect(SHAPE_INFO.octagon.facets).toBe(8);
+    expect(SHAPE_INFO.trillion.facets).toBe(9);
+    expect(SHAPE_INFO.portuguese.facets).toBe(16);
   });
 
   it('locks the shape choice on the first committed facet', () => {
@@ -193,6 +195,22 @@ describe('hold-to-cut input gate', () => {
     expect(h.down(1, 1500)).toBe(false);
     h.ready();
     expect(h.down(1, 1600)).toBe(true);
+  });
+
+  it('opens again after the last facet of a gem, so the next gem can be cut', () => {
+    const { game, clock, id } = roughStone();
+    const second = mineStone(game, clock, 70);
+    openShell(game, second);
+    const h = new HoldController();
+    for (const gem of [id, second.id]) {
+      game.chooseShape(gem, 'princess');
+      for (let i = 0; i < SHAPE_INFO.princess.facets; i++) {
+        expect(h.down(1, 0)).toBe(true);
+        expect(game.commitFacet(gem, h.up(1, 400)!).ok).toBe(true);
+        h.ready();
+      }
+      expect(game.stone(gem)!.stage).toBe('cut');
+    }
   });
 
   it('an immediate release lands on step 0', () => {

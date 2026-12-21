@@ -1,13 +1,15 @@
 export const SPECIES = [
   'ruby', 'sapphire', 'emerald', 'amethyst', 'diamond', 'topaz',
   'garnet', 'aquamarine', 'opal', 'turquoise', 'agate', 'lapis',
+  'moonstone', 'labradorite', 'tourmaline', 'citrine', 'peridot', 'tanzanite', 'moissanite', 'pinkdiamond',
 ] as const;
 export type Species = (typeof SPECIES)[number];
 
 /** Picker order. `step` is the emerald cut (its id avoids a clash with the species). */
 export const SHAPES = [
   'round', 'oval', 'princess', 'cushion', 'radiant', 'step', 'asscher', 'baguette',
-  'pear', 'heart', 'cabochon', 'marquise', 'square', 'hexagon', 'octagon',
+  'pear', 'heart', 'cabochon', 'marquise', 'trillion', 'rose', 'briolette', 'portuguese', 'oldmine',
+  'square', 'hexagon', 'octagon',
 ] as const;
 export type Shape = (typeof SHAPES)[number];
 

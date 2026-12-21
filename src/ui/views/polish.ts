@@ -3,11 +3,12 @@ import { finishedMask, gemWidthPx } from '../../core/cut';
 import { toNativeF } from '../../core/masks';
 import { canRub, isComplete, PADS, passProgressOf, regressionPenalty, RubTracker, shineOf } from '../../core/polish';
 import type { Stone } from '../../core/types';
-import type { App, Layout, View } from '../app';
+import { artScale, artStep, type App, type Layout, type View } from '../app';
 import { assetUrl, ctx2d } from '../assets';
 import { blit, renderPolish, stoneIcon } from '../art';
 import { clear, fmt, h, setText } from '../dom';
 import { play } from '../sound';
+import { TipCard } from '../tip';
 import { Bar, button, coin, gradeClass, label, panel, ScoreLine } from '../widgets';
 import { idTag, shapeName, speciesName } from './names';
 
@@ -19,7 +20,7 @@ export class PolishView implements View {
   private felt: HTMLImageElement;
   private padCursor: HTMLImageElement;
   private wrap: HTMLElement;
-  private tip: HTMLElement;
+  private tip: TipCard;
   private pads = h('div', { class: 'pads' });
   private padNote = h('p', { class: 'pad-note' });
   private passBar = new Bar('green', 'pass-bar');
@@ -60,13 +61,8 @@ export class PolishView implements View {
     this.ctx = ctx2d(this.canvas);
     this.felt = h('img', { class: 'felt', src: assetUrl('felt'), alt: '' });
     this.padCursor = h('img', { class: 'pad-cursor', src: assetUrl('pad_400'), alt: '', hidden: true });
-    this.tip = h(
-      'div',
-      { class: 'tip-card outlined' },
-      h('strong', null, 'Rub to polish'),
-      h('span', null, 'Hold and rub back and forth or in circles over the gem. Taps and standing still do nothing.'),
-    );
-    this.wrap = h('div', { class: 'polish-wrap' }, this.felt, this.canvas, this.padCursor, this.tip);
+    this.tip = new TipCard(app, 'polish', 'Rub to polish', 'Rub the gem back and forth or in circles. Taps do nothing.');
+    this.wrap = h('div', { class: 'polish-wrap' }, this.felt, this.canvas, this.padCursor);
     this.progress = panel('polish-progress', this.progRows);
     this.progRows.append(
       h('div', { class: 'prog-row' }, this.passLabel, this.passBar.el, this.passText),
@@ -107,6 +103,7 @@ export class PolishView implements View {
     w.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
     this.pointer = null;
     this.trail = [];
+    this.tip.mount();
     this.dirty = true;
     this.decided = false;
   }
@@ -129,21 +126,22 @@ export class PolishView implements View {
   layout(l: Layout): void {
     if (this.mobile !== l.mobile) this.lastKey = '';
     this.mobile = l.mobile;
-    // Phone: the progress bars join the side panel and the hint sits on the felt.
+    this.tip.place(l.mobile, this.el, this.wrap);
+    // Phone: the progress bars join the side panel, whose note already says what to do
+    // next, so the hint is left out and nothing covers the felt.
+    this.hint.hidden = l.mobile;
     if (l.mobile) {
       this.side.insertBefore(this.progRows, this.scoreLine.el);
-      this.wrap.appendChild(this.hint);
       this.progress.hidden = true;
     } else {
       this.progress.appendChild(this.progRows);
-      this.el.appendChild(this.hint);
       this.progress.hidden = false;
     }
     const availW = l.stageW - (l.mobile ? 8 : 460);
     const availH = l.stageH - (l.mobile ? 360 : 150);
     // felt art is 80 px, shown at 4x (320) like the reference when it fits;
     // the gem frame is 32 px at `scale`
-    this.applyFelt(Math.max(2, Math.min(4, Math.floor(Math.min(availW, availH) / 80))));
+    this.applyFelt(Math.max(2, Math.min(4, artScale(Math.min(availW, availH) / 80, l.mobile))));
     this.dirty = true;
   }
 
@@ -151,7 +149,7 @@ export class PolishView implements View {
 
   shrink(): boolean {
     if (this.feltScale <= 2) return false;
-    this.applyFelt(this.feltScale - 1);
+    this.applyFelt(this.feltScale - artStep(this.mobile));
     return true;
   }
 
@@ -311,6 +309,7 @@ export class PolishView implements View {
           h('div', { class: 'btn-row' }, button(cutQ ? 'Go cut' : 'Go mine', { kind: 'gold', onClick: () => this.app.go(cutQ ? 'cut' : 'mine') })),
         );
       }
+      this.tip.update(false);
       setText(this.hint, 'Nothing on the felt.');
       return;
     }
@@ -403,7 +402,7 @@ export class PolishView implements View {
     const shine = shineOf(p);
     this.shineBar.set(shine);
     setText(this.shineText, `${Math.floor(shine * 100)}%`);
-    this.tip.hidden = this.app.tips.has('polish') || complete;
+    this.tip.update(!complete);
     setText(
       this.hint,
       complete

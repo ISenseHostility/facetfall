@@ -4,6 +4,7 @@ import { buyPrice, sellPrice } from '../src/core/market';
 import { mulberry32, pickWeighted } from '../src/core/rng';
 import { SPECIES, type Species } from '../src/core/types';
 import type { Game } from '../src/core/game';
+import { rareLabel } from '../src/ui/views/names';
 import { mineStone, newGame, openShell, type FakeClock } from './helpers';
 
 function finishGem(game: Game, clock: FakeClock, taps: number, reds = 0): string {
@@ -150,21 +151,30 @@ describe('rarity', () => {
   const total = SPECIES.reduce((a, s) => a + w[s], 0);
 
   it('gives every species a chance, and the dearest stones are the rarest', () => {
-    expect(total).toBe(100);
+    expect(total).toBe(1000);
     for (const s of SPECIES) expect(w[s]).toBeGreaterThan(0);
     const byPrice = [...SPECIES].sort((a, b) => BALANCE.market.base[b] - BALANCE.market.base[a]);
-    // the four most valuable stones are the four rarest
-    const rarest = [...SPECIES].sort((a, b) => w[a] - w[b]).slice(0, 4);
-    expect(new Set(byPrice.slice(0, 4))).toEqual(new Set(rarest));
+    // the five most valuable stones are the five rarest
+    const rarest = [...SPECIES].sort((a, b) => w[a] - w[b]).slice(0, 5);
+    expect(new Set(byPrice.slice(0, 5))).toEqual(new Set(rarest));
+    expect(byPrice[0]).toBe('pinkdiamond');
     expect(w.diamond).toBeLessThan(w.sapphire);
     expect(w.ruby).toBeLessThan(w.emerald);
   });
 
-  it('tags exactly the rarest species as very rare', () => {
-    const min = Math.min(...SPECIES.map((s) => w[s]));
-    const rarest = SPECIES.filter((s) => w[s] === min);
-    expect([...BALANCE.veryRare].sort()).toEqual([...rarest].sort());
+  it('tags the pink diamond as ultra rare and the next rarest as very rare', () => {
+    const rarestOf = (list: readonly Species[]) => {
+      const min = Math.min(...list.map((s) => w[s]));
+      return list.filter((s) => w[s] === min).sort();
+    };
+    expect([...BALANCE.ultraRare]).toEqual(['pinkdiamond']);
+    expect(rarestOf(SPECIES)).toEqual(['pinkdiamond']);
     expect([...BALANCE.veryRare].sort()).toEqual(['diamond', 'ruby']);
+    expect(rarestOf(SPECIES.filter((s) => s !== 'pinkdiamond'))).toEqual(['diamond', 'ruby']);
+    // about one stone in 500, and several times rarer than a ruby
+    expect(w.pinkdiamond / total).toBeCloseTo(0.002);
+    expect(w.ruby / w.pinkdiamond).toBeGreaterThan(5);
+    for (const s of SPECIES) expect([rareLabel(s), s]).toEqual([s === 'pinkdiamond' ? 'Ultra rare' : s === 'ruby' || s === 'diamond' ? 'Very rare' : null, s]);
   });
 
   it('keeps the average stone worth about what it was when every species was equally common', () => {
@@ -185,8 +195,8 @@ describe('rarity', () => {
     const { game, clock } = newGame(5);
     const mined: Species[] = [];
     for (let i = 0; i < 300; i++) mined.push(mineStone(game, clock, 5).species);
-    const common = mined.filter((s) => w[s] >= 11).length;
-    const veryRare = mined.filter((s) => w[s] <= 2).length;
+    const common = mined.filter((s) => w[s] >= 60).length;
+    const veryRare = mined.filter((s) => w[s] <= 13).length;
     expect(common).toBeGreaterThan(veryRare * 5);
     const stocked = game.stock().map((s) => s.species);
     expect(stocked.length).toBeGreaterThan(0);

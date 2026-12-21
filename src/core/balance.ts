@@ -54,28 +54,34 @@ export const BALANCE = {
   },
   /**
    * How often each species comes out of the wall and into the merchant's stock
-   * (relative weights, out of 100). Common 55, uncommon 20, scarce 13, rare 8, very rare 4.
+   * (relative weights, out of 1000). Common 599, uncommon 150, scarce 167, rare 56,
+   * very rare 26, ultra rare 2.
    */
   rarity: {
-    agate: 16, amethyst: 15, turquoise: 12, lapis: 12,
-    garnet: 11, topaz: 9,
-    aquamarine: 7, opal: 6,
-    sapphire: 4, emerald: 4,
-    ruby: 2, diamond: 2,
+    agate: 110, amethyst: 100, citrine: 90, turquoise: 80, lapis: 80, labradorite: 75, moonstone: 64,
+    garnet: 60, topaz: 45, peridot: 45,
+    aquamarine: 35, opal: 35, tourmaline: 35, tanzanite: 31, moissanite: 31,
+    sapphire: 28, emerald: 28,
+    ruby: 13, diamond: 13,
+    pinkdiamond: 2,
   },
   /** Species that get a "Very rare" tag when their shell opens. */
   veryRare: ['ruby', 'diamond'],
+  /** Species that get an "Ultra rare" tag instead: about one stone in 500. */
+  ultraRare: ['pinkdiamond'],
   market: {
     startCoins: 500,
     /**
      * Sale price at a 100 score is twice this. Follows rough real per-carat prices
-     * (agate ~$2 … diamond ~$5,500), compressed (price ∝ real^0.6) so cheap stones still
+     * (agate ~$2 … diamond ~$5,500, pink diamond ~$100,000), compressed (price ∝ real^0.6) so cheap stones still
      * pay, and scaled so the average stone, weighted by rarity, is worth what it was
      * when all species were equally common (≈180).
      */
     base: {
       agate: 15, lapis: 20, turquoise: 35, amethyst: 55, garnet: 75, topaz: 125,
       opal: 180, aquamarine: 250, sapphire: 700, emerald: 850, ruby: 1100, diamond: 1600,
+      labradorite: 25, citrine: 50, moonstone: 65, peridot: 130, tourmaline: 220, moissanite: 340, tanzanite: 390,
+      pinkdiamond: 9000,
     },
     sellFloor: 0.25,
     sellCurve: 1.75,
