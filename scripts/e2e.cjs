@@ -496,6 +496,19 @@ async function cut(page, input, id, { label, shapeIndex, plan, mobile }) {
       await input.down(hb.x, hb.y);
       await waitStep(green);
       await input.up();
+    } else if (kind === 'leave-then-green') {
+      await input.down(hb.x, hb.y);
+      await sleep(250);
+      await page.evaluate(() => window.facetfall.app.go('polish'));
+      await sleep(80);
+      await input.up();
+      await page.evaluate(() => window.facetfall.app.go('cut'));
+      await sleep(200);
+      check((await stoneOf(page, id)).cut.facets.length === i, 'leaving Cut mid-hold commits nothing and leaves no stuck hold');
+      hb = await holdButton(page);
+      await input.down(hb.x, hb.y);
+      await waitStep(green);
+      await input.up();
     } else if (kind === 'two-finger') {
       // Chromium's CDP: touchStart lists the points down, touchEnd the points lifted
       const f1 = { x: hb.x, y: hb.y, id: 1 };
@@ -828,6 +841,17 @@ async function desktopRun(browser) {
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   const snap2 = await page.evaluate(() => window.facetfall.game.mining.snapshot(performance.now()));
   check(!snap2.started, 'losing focus cancels an unclaimed attempt');
+  for (let i = 0; i < 2; i++) {
+    const p = await wallClient(page, pts.on[(i * 53) % pts.on.length]);
+    await input.tap(p.x, p.y);
+  }
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+  });
+  const snap3 = await page.evaluate(() => window.facetfall.game.mining.snapshot(performance.now()));
+  check(!snap3.started && (await S(page)).stones[id].stage === 'sealed', 'hiding the page cancels an unclaimed attempt and keeps earned stones');
 
   await go(page, input, 'smash', false);
   const afterSmash = await smash(page, input, id, { mobile: false, label, gemHits: 1, retapSame: false });
@@ -890,8 +914,61 @@ async function desktopRun(browser) {
     await go(page, input, v, false);
     await shot(page, `${label}-empty-${v}`);
   }
+  section = 'desktop reset';
+  await tapLocator(page, input, page.locator('.menu-btn'));
+  await page.waitForSelector('.menu:not([hidden])');
+  await shot(page, `${label}-menu`);
+  await tapLocator(page, input, page.locator('.menu button', { hasText: 'Reset save' }));
+  const kept = Object.keys((await S(page)).stones).length;
+  check(kept > 0, 'reset asks before erasing (nothing erased yet)');
+  await tapLocator(page, input, page.locator('.menu button', { hasText: 'Yes, reset' }));
+  await sleep(200);
+  let fresh = await S(page);
+  check(fresh.coins === 500 && Object.values(fresh.stones).every((g) => g.owner === 'merchant') && fresh.ledger.length === 0, 'reset starts a fresh workshop (500 coins, only merchant stock)');
+  await page.reload();
+  await page.waitForFunction(() => !!window.facetfall);
+  fresh = await S(page);
+  check(fresh.coins === 500 && fresh.ledger.length === 0, 'the reset survives reload');
   section = 'desktop';
   check(errors.length === 0, `no page errors ${errors.length ? JSON.stringify(errors) : ''}`);
+  await ctx.close();
+}
+
+async function reducedMotionRun(browser) {
+  section = 'reduced motion';
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: DSF, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${BASE}?reset#cut`);
+  await page.waitForFunction(() => !!window.facetfall);
+  check(await page.evaluate(() => document.querySelector('.app').classList.contains('reduced')), 'reduced-motion preference is applied');
+  // a rough gem via the rules API, then a real hold: the marker must still step
+  await page.evaluate(() => {
+    const { game: g, probe } = window.facetfall;
+    g.mineTap(0);
+    g.mineTap(5000);
+    const id = g.extract(10000).stone.id;
+    for (let i = 0; i < 1024 && g.stone(id).stage !== 'rough'; i++) {
+      const c = probe.classify(id, i % 32, Math.floor(i / 32));
+      if (c && c.kind === 'rock') g.strike(id, i % 32, Math.floor(i / 32));
+    }
+    g.chooseShape(id, 'octagon');
+    g.setActive('cut', id);
+  });
+  await sleep(200);
+  const hb = await holdButton(page);
+  await page.mouse.move(hb.x, hb.y);
+  await page.mouse.down();
+  const steps = [];
+  for (let i = 0; i < 6; i++) {
+    await sleep(150);
+    steps.push(await page.evaluate(() => window.facetfall.probe.cutStep()));
+  }
+  await shot(page, 'reduced-cut-hold');
+  await page.mouse.up();
+  check(steps.every((v, i) => i === 0 || v > steps[i - 1]), `the marker still steps under reduced motion (${steps.join(',')})`);
+  check(errors.length === 0, 'no page errors');
   await ctx.close();
 }
 
@@ -910,7 +987,7 @@ async function mobileRun(browser) {
   const id = await mine(page, input, { taps: 45, mobile: true, label });
   await tapLocator(page, input, page.locator('.reward button', { hasText: 'Smash' }));
   await smash(page, input, id, { mobile: true, label, gemHits: 1, retapSame: true });
-  await cut(page, input, id, { label, shapeIndex: 0, mobile: true, plan: ['green', 'two-finger', 'off-button', 'green'] });
+  await cut(page, input, id, { label, shapeIndex: 0, mobile: true, plan: ['green', 'two-finger', 'off-button', 'leave-then-green'] });
   const score = await polish(page, input, id, { label, regressions: 0 });
   section = 'mobile keep';
   await page.waitForSelector('.finish-panel:not([hidden])');
@@ -953,6 +1030,7 @@ async function mobileRun(browser) {
   try {
     if (!ONLY || ONLY === 'desktop') await desktopRun(browser);
     if (!ONLY || ONLY === 'mobile') await mobileRun(browser);
+    if (!ONLY || ONLY === 'reduced') await reducedMotionRun(browser);
   } catch (e) {
     failures++;
     console.error(`  FAIL ${section}: ${e && e.stack ? e.stack : e}`);

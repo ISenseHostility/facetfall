@@ -1,0 +1,155 @@
+# Facetfall
+
+A pixel-art gem workshop for the browser. Mine a sealed stone, smash its shell,
+cut it facet by facet, polish it through finer grits, then keep or sell that
+exact gem.
+
+**Speed sets potential. Care preserves it.** How fast you tap the wall sets a
+stone's ceiling (its `maxScore`). Every later mistake subtracts from it, and
+nothing gives points back.
+
+## Setup
+
+Needs Node 20 or newer.
+
+```sh
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # typecheck + production build into dist/
+npm run preview    # serve dist/
+```
+
+The build is static (`base: './'`), so `dist/` can be hosted from any folder. There is no
+backend. Progress is saved in `localStorage`.
+
+## How to play
+
+Every screen has an instruction line at the bottom. Each view shows a short tip
+the first time; *≡ → Show tips again* brings the tips back.
+
+| View | What you do | Input |
+|---|---|---|
+| **Mine** | Tap the rock wall as fast as you can. Only presses from the last 10 seconds count, and 70 live taps fill the meter. **Extract** unlocks 10 s after your first press and turns the live count into one sealed stone. | One press = one tap (mouse button, finger or pen). Holding, dragging and presses off the rock add nothing. |
+| **Smash** | Tap a piece of shell to knock that whole patch off. Hitting gem that is already exposed costs **−5**. Tapping empty space does nothing. The species shows once the shell starts to open. | Tap / click |
+| **Cut** | Pick square (4 facets), hexagon (6) or octagon (8). The shape locks on the first facet. Press and hold: the marker sweeps along the bar. Release on green for a clean facet; release on red and the facet is rough (**−4**). There are no retries. | Hold the button, or hold Space or Enter. You may slide off the button before letting go. |
+| **Polish** | Rub back and forth or in circles over the gem. Each pass needs about six gem widths of real movement. When a pass is done, pick the next finer pad yourself: 400 Coarse → 1000 Medium → 3000 Fine. Going back to a coarser pad resets all polish to dull and costs **−2, −4, −6…** for the 1st, 2nd, 3rd backward switch. | Press and drag on the gem |
+| **Market** | Buy finished gems from the merchant or sell your own. Every offer shows species, shape, score, grade and the exact price. | Tap |
+| **Collection** | Kept and bought gems, 12 per page, with the full history of each and a Sell button. | Tap |
+
+**Grades:** S 95–100, A 85–94, B 70–84, C 55–69, D 40–54, F 0–39.
+
+**Prices:** `sell = round(base × (0.25 + 1.75 × (score/100)²))` and
+`buy = ceil(sell × 1.20)`. Base prices: amethyst 100, emerald 180, sapphire 260,
+ruby 320. Market, Collection and Polish all use this one function.
+
+Worked example: 63 live taps give 90/A. One gem hit gives 85/A. Two red facets
+give 77/B. Two backward grit changes give 71/B. That ruby sells for 362.
+
+## Balance settings
+
+Every tunable number is in [`src/core/balance.ts`](src/core/balance.ts):
+
+- `mining`: window length, extract delay, taps for a full meter
+- `smash`: gem-hit penalty, number of shell patches, minimum patch size
+- `cut`: red penalty, sweep time, number of steps, green width, result and rotation timing
+- `polish`: travel per pass, regression step, rubbing filters (jitter, jump, speed limits)
+- `market`: starting coins, base prices, price curve, buy markup, merchant stock size and score range
+- `collection`: page size and capacity
+
+Grade bands are next to them in `GRADE_BANDS`. The rules read these values and
+the views only display them.
+
+## Saves
+
+- The save lives in `localStorage` under **`facetfall.save`** (versioned, currently `version: 1`).
+  It is written after every committed action (a stone extracted, a patch broken, a facet cut,
+  a pad changed, a trade). Polishing progress in between is written every second and when the
+  page is hidden or closed.
+- **Reset:** *≡ → Reset save → Yes, reset*, or open the game with `?reset` in the URL, or delete
+  the `facetfall.save` key in your browser's dev tools.
+- A save that cannot be read is copied to `facetfall.save.corrupt` before a new workshop starts,
+  and the game shows a notice.
+- `facetfall.tips` remembers which first-time tips you have seen.
+
+## Assets
+
+The shipped PNGs in `public/assets/` and the hit masks in `src/generated/masks.ts` are
+generated and committed. The game itself needs no Python.
+
+To regenerate them (Python 3 with `numpy` and `Pillow`):
+
+```sh
+npm run assets     # python3 -I art-src/facetfall_assets.py
+```
+
+- `art-src/` holds working copies of the handoff generators. Their paths are now
+  project-relative, and scratch output goes to `art-src/out/` (git-ignored).
+- `art-src/scenes4.py` was changed so the wall is plain rock: `wall_face4(…, hit=None, geodes=[])`
+  has no geodes and no baked hit effect. Impacts are animated at the real tap position instead.
+- `art-src/facetfall_assets.py` copies the handoff art. It then builds:
+  - both wall faces (152×104 and 75×116)
+  - the sealed stone icon (`geode chip=False`)
+  - four shell variants
+  - rough, workpiece and finished art for every shape × species, using the `GEMS` palettes from `items.py`
+  - the grit pads
+  - pixel masks that match the PNGs exactly, so hit tests use the same pixels you see
+- Regenerating is deterministic. Running it on this tree reproduces the committed files byte for byte.
+- The original design handoff is kept untouched in `design/gem-game-design/`
+  (DESIGN.md, reference screenshots, source art).
+
+## Tests
+
+```sh
+npm run typecheck  # strict TypeScript
+npm test           # Vitest: rules, saves, assets (59 tests)
+npm run build && npm run e2e   # browser play-through
+```
+
+**`npm test`** checks the rules without a browser, using an injected clock and seeded RNG:
+
+- **Mining:** a tap at 0 ms expires at exactly 10 000 ms; a tap at 1 ms still counts then; an
+  empty window cannot extract; taps cannot be reused.
+- **Smash:** rock, gem and empty pixels classify correctly; patch sizes; save and reload of a half-open shell.
+- **Cut:** 4/6/8 releases per shape; green edges; red misses; cancel; duplicate releases.
+- **Polish:** stationary rubbing gives nothing; grit skipping is blocked; repeated regressions;
+  save recovery; completion; a perfect run keeps the ceiling.
+- **Market:** pricing; insufficient funds; buy then sell; double trades.
+- **Full example:** 63 taps → 90/A → 85/A → 77/B → 71/B → ruby sells for 362, with one wallet credit.
+- **Assets:** masks equal the PNG alpha, and the wall has no geode or gem colours.
+
+**`npm run e2e`** ([`scripts/e2e.cjs`](scripts/e2e.cjs)) plays the whole game in Chromium:
+
+- **Desktop:** 1280×800 with a mouse, following the worked example above exactly.
+- **Phone:** 390×844 with touch, including two-finger and slide-off releases.
+- **Reduced motion:** a short extra run.
+- **Inputs are real** pointer and touch events. The page's `window.facetfall` handle is used only to
+  read state and to choose where to aim.
+- **Also checked:** layout (no control outside the stage), reloads mid-shell, mid-polish and after
+  trades, double presses on trade buttons, and the reset menu.
+- **Screenshots** of every view go to `e2e-shots/` (git-ignored).
+
+It needs Playwright with Chromium; if your machine lacks it:
+`npm i -D playwright && npx playwright install chromium`.
+
+Environment variables:
+
+| Variable | Effect |
+|---|---|
+| `E2E_URL` | Test an already running server instead of starting `vite preview` |
+| `E2E_ONLY` | Run one part only: `desktop`, `mobile` or `reduced` |
+| `E2E_OUT` | Screenshot folder |
+| `E2E_DSF` | Device scale factor of the screenshots |
+
+## Project layout
+
+```
+src/core/        rules, no DOM: balance, score, mining window, shell, cut, polish,
+                 market, save (versioned), hold controller, Game
+src/ui/          DOM/CSS chrome and Canvas 2D sprites; one view per screen
+src/generated/   masks and palettes written by the asset script
+public/assets/   shipped pixel art
+art-src/         asset generators (working copies)
+design/          original handoff, unchanged
+tests/           Vitest suite
+scripts/e2e.cjs  browser play-through
+```

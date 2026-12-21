@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "assets": "python3 art-src/facetfall_assets.py",
+    "assets": "python3 -I art-src/facetfall_assets.py",
     "e2e": "node scripts/e2e.cjs"
   },
   "dependencies": {
