@@ -477,6 +477,127 @@ def m_froth():
     return drawn(sk)
 
 
+# Drawn pixel by pixel, lit from the upper left like the handoff icons. Lit parts first in every palette.
+HOT = {'W': '#fffbe0', 'Y': '#ffd25a', 'O': '#ff9a2e', 'R': '#d8501c', 'r': '#8a2c12'}
+IRONWORK = {'a': '#ffffff', 'b': '#d4d4e4', 'c': '#9a9ab2', 'd': '#6f6f88', 'e': '#4a4a5e', 'f': '#2f2e40'}
+PIXEL_ICONS = {
+    # red-hot iron on an anvil, horn to the left
+    'i_forge': ([
+        '...........Y....',
+        '......Y.........',
+        '................',
+        '.....OYWWYYO....',
+        '.....YWYYOOR....',
+        '.....ROOORRr....',
+        '....bbYYYObbbbba',
+        'abbccccOOcccccce',
+        '.cccddddddddddde',
+        '...ddddddddddeef',
+        '.....eeddeef....',
+        '......cdef......',
+        '......cdef......',
+        '....abccdde.....',
+        '...bbcccddddef..',
+        '...ddddddeeeff..',
+    ], IRONWORK | HOT),
+    # a stone mortar with ore dust in it
+    'i_grind': ([
+        '............Bb..',
+        '...........BAbd.',
+        '...........bbcd.',
+        '..........bce...',
+        '.........bce....',
+        '..BBAABBbceBBb..',
+        '.BcffffbceffffC.',
+        '.Bfgtgbceggtgfc.',
+        '.CBccCCCCCccccd.',
+        '.BAbCCCCcccdde..',
+        '.BAbCbCCccddde..',
+        '..BbCCCccdcde...',
+        '...bCCcccdde....',
+        '....eddddef.....',
+        '...bccccddde....',
+        '................',
+    ], {'A': '#e6deea', 'B': '#c4bccc', 'b': '#a79db0', 'C': '#8d8398', 'c': '#746a82', 'd': '#564d66', 'e': '#3c3450', 'f': '#221c30', 'g': '#a68a64', 't': '#f8d25a'}),
+    # a wooden hoop with a mesh; the fine grains fall through
+    'i_sieve': ([
+        '....wvvvvvuu....',
+        '..xwmnmnmnmnuu..',
+        '.xwmnmnmnmnmnut.',
+        '.wmnmngnmnmnmnt.',
+        'xvnmngGGgnmnmnut',
+        'xwvmnmgmnmnmnuts',
+        'xwwvvnmnmnmuutts',
+        'xwwvvvuuuuuuttts',
+        'IwwvvvuuuuuutttH',
+        '.IIIvvuuuuutHHh.',
+        '..wiIIIIiiihhs..',
+        '....vuuuuttt....',
+        '................',
+        '...G....g...G...',
+        '................',
+        '.....g....G.....',
+    ], {'x': '#e8b87a', 'w': '#d29a5e', 'v': '#b07a45', 'u': '#86572f', 't': '#6a4024', 's': '#53341d', 'm': '#8c8ca2', 'n': '#2c2a3a', 'g': '#c9a266', 'G': '#f8d25a', 'I': '#d4d4e4', 'i': '#9a9ab2', 'H': '#7c7c92', 'h': '#5a5a70'}),
+    # a magnet pulls filings out of the dust
+    'i_separate': ([
+        '....pqrrrrs.....',
+        '...pqqrrrrsst...',
+        '..pqqrrrrrrsst..',
+        '..qqrrst.srrst..',
+        '..qrrs....rrst..',
+        '..qrrs....rrst..',
+        '..qrrs....rrst..',
+        '..abbc....bbcd..',
+        '..abbc....bbcd..',
+        '..bccd....ccde..',
+        '..k.f......f.k..',
+        '................',
+        '...f...gg...k...',
+        '.....gghhgj.....',
+        '...gghkhhfhjj...',
+        '.ghhhhhjhhhjhjj.',
+    ], {'p': '#ffb0b0', 'q': '#f2606a', 'r': '#d42a3c', 's': '#9a1730', 't': '#6a1024', 'a': '#ffffff', 'b': '#d4d4e4', 'c': '#9a9ab2', 'd': '#6f6f88', 'e': '#4a4a5e', 'f': '#9a9ab2', 'k': '#d4d4e4', 'g': '#c4a47c', 'h': '#8f7355', 'j': '#5e4830'}),
+    # a crucible pours into a sand mould
+    'i_cast': ([
+        '...bb...........',
+        '..bdOWb.........',
+        '.bcdRYWYb.......',
+        '.bccdROYWYb.....',
+        '.dcccddOYWO.....',
+        '..dcccdeeYO.....',
+        '...ddeef.WO.....',
+        '....eef..WO.....',
+        '.........YO.....',
+        '.xwwwwwwwYOwwwv.',
+        '.wssssSssYOssSu.',
+        '.wsSRROOYWYORsu.',
+        '.wsROYYWWWYYORu.',
+        '.wssRRROOORRssu.',
+        '.vuuuuuuuuuuuut.',
+        '................',
+    ], HOT | {'b': '#b0a6bc', 'c': '#7a7086', 'd': '#564d60', 'e': '#3a3440', 'f': '#241f2a', 'x': '#e8b87a', 'w': '#d29a5e', 'v': '#b07a45', 'u': '#86572f', 't': '#53341d', 's': '#8a6d4c', 'S': '#a68a64'}),
+    # a cut gem in the claws of a gold ring
+    'i_set': ([
+        '.....lmmmn......',
+        '....llmmnnk.....',
+        '...hlljkkkkh....',
+        '...ghljkkjihg...',
+        '....ghljjihg....',
+        '.....gGjiGg.....',
+        '....GHgGGggF....',
+        '...HGgF..FggF...',
+        '..HGF......FgE..',
+        '..HG........gE..',
+        '..HG........FE..',
+        '..GGF......FFE..',
+        '...GgF....FFE...',
+        '....gFFFFFFE....',
+        '......EEEE......',
+        '................',
+    ], {'l': '#a8d4ff', 'm': '#e4f4ff', 'n': '#ffffff', 'k': '#6aa8f4', 'j': '#4a8ae0', 'i': '#2c5cb0', 'h': '#f8d25a', 'g': '#e0a21c', 'G': '#f8d25a', 'H': '#fff6cc', 'F': '#a8680e', 'E': '#74440a'}),
+}
+
+
 def icon(rows, cols):
     """16x16 icon from character rows."""
     a = np.zeros((16, 16, 4), np.uint8)
@@ -492,35 +613,12 @@ def small(fn, *a):
 
 
 def icons():
-    def anvil(s):
-        s.poly([(0.5, 5), (15, 5), (15, 8.6), (10.6, 9.4), (10.6, 11.4), (13, 14.8), (3.4, 14.8), (5.8, 11.4), (5.8, 9.4), (0.5, 6.6)], STEEL[1])
-        s.rect(4, 4.4, 15, 6.4, STEEL[3]); s.poly([(0.5, 5), (4, 4.4), (4, 6.4)], STEEL[2])
-        s.poly([(7, 0.4), (9.2, 3), (7, 4.2), (5, 3)], '#ffb53a')
-    def mort(s):
-        s.line([(8.4, 9), (13.4, 1.6)], STONE[5], 2.4)
-        s.poly([(1, 7), (15, 7), (12.6, 13.6), (3.4, 13.6)], STONE[4]); s.poly([(1, 7), (5, 7), (6, 13.6), (3.4, 13.6)], STONE[6])
-        s.rect(1, 6, 15, 8, STONE[5]); s.rect(4, 13.4, 12, 15, STONE[3])
-    def siv(s):
-        s.ell(0.6, 2, 15.4, 9.4, WOOD[3]); s.rect(0.6, 5.6, 15.4, 9.6, WOOD[2]); s.ell(0.6, 6, 15.4, 12.4, WOOD[2])
-        s.ell(2.6, 3.4, 13.4, 8.2, '#6c6c80')
-        for x, y in ((4.6, 13), (8, 14), (11.2, 13)): s.rect(x - 0.6, y, x + 0.7, y + 1.6, '#f8d25a')
     def flame(s):
         s.poly([(8, 0.4), (12.6, 6), (13.4, 10.6), (11, 14.6), (5, 14.6), (2.6, 10.6), (4, 6.4), (6, 7.6)], '#e8602a')
         s.poly([(8.2, 4), (11, 8), (11, 12), (9.4, 14.2), (6.4, 14.2), (5, 11.4), (6, 8.8)], '#ffb53a')
         s.poly([(8.2, 8), (9.8, 11), (8.8, 13.8), (7, 13.8), (6.6, 11.4)], '#fff4c0')
-    def pour(s):
-        g = METAL['gold']
-        s.poly([(1, 1.6), (8.6, 1.6), (9.6, 5), (5.4, 7.4), (2, 6)], '#625a6c'); s.rect(1, 1, 9, 2.6, '#7a7086')
-        s.rect(8.8, 4.4, 10.6, 11, '#ffb53a')
-        s.poly([(3.4, 10.4), (14, 10.4), (15.4, 14.8), (2, 14.8)], g[3]); s.rect(3.6, 10.4, 13.8, 11.8, g[4])
-    def ringi(s):
-        g = METAL['gold']
-        s.ell(2.4, 5.4, 13.6, 15.4, g[3]); s.ell(2.4, 5.4, 11, 13, g[4])
-        from PIL import ImageDraw
-        ImageDraw.Draw(s.im).ellipse([5 * 4, 7.6 * 4, 11 * 4, 13 * 4], fill=0)
-        s.poly([(4.6, 2.4), (6.4, 0.4), (9.6, 0.4), (11.4, 2.4), (8, 7)], '#6aa8f4'); s.poly([(6.4, 0.4), (9.6, 0.4), (8, 3)], '#e0f0ff')
-    out = {'i_forge': small(anvil), 'i_grind': small(mort), 'i_sieve': small(siv), 'i_smelt': small(flame),
-           'i_cast': small(pour), 'i_set': small(ringi), 'i_separate': magnet(16)}
+    out = {name: outline(icon(*art)) for name, art in PIXEL_ICONS.items()}
+    out['i_smelt'] = small(flame)
     return out
 
 
@@ -605,9 +703,9 @@ def furnace4(W, H, m):
             S.paint((S.xx >= xx_) & (S.xx < xx_ + 2) & (S.yy >= y1) & (S.yy < y1 + ln), 0.6 + np.where(S.xx == xx_, 0.2, 0), STEELR)
             S.paint((np.hypot(S.xx - xx_ - 0.5, S.yy - y1 - ln - 2) < 3.4), np.full((H, W), 0.5), STEELR)
         S.sprite(torch_s(12), int(W * 0.975) - 2, int(H * 0.3))
-        big = np.kron(icons()['i_forge'][5:, :], np.ones((2, 2, 1), np.uint8)).astype(np.uint8)
+        big = np.kron(icons()['i_forge'][2:, :], np.ones((2, 2, 1), np.uint8)).astype(np.uint8)  # without the sparks
         S.paint((S.xx >= W * 0.875) & (S.xx < W * 0.945) & (S.yy >= fy - 9) & (S.yy < fy + 2), plank(H, W, 4, 2, True, 0.4, 0.5, False), WOODR)
-        S.sprite(big, int(W * 0.861), fy - 31)
+        S.sprite(big, int(W * 0.861), fy - 37)
     return S.rgb
 
 
