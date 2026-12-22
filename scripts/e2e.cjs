@@ -1958,9 +1958,202 @@ async function forgeRest(page, input, { label, mobile }) {
   check(JSON.stringify([st3.coins, st3.ores, st3.crucible, st3.ingots, st3.pieces]) === JSON.stringify([st2.coins, st2.ores, st2.crucible, st2.ingots, st2.pieces]), 'ore, metal and jewellery survive a reload');
 }
 
-/** The whole forge with real input: raw ore from the market to a ring with a gem, sold. */
-async function forgeRun(browser, mobile) {
-  const label = mobile ? 'forge phone' : 'forge';
+/** What the merchant gives for ore: 70% of the 60% they ask for the metal in it. */
+const oreCoins = (l) => Math.max(1, Math.floor(((METAL_COINS[l.metal] * leftIn(l)) / 1000) * 0.6 * 0.7));
+
+/** A pick dialog that is open: on screen as a whole, with every name inside its card. */
+async function pickDialogCheck(page, what, n) {
+  await atRest(page);
+  const r = await page.evaluate(() => {
+    const d = document.querySelector('dialog[open]').getBoundingClientRect();
+    const cards = [...document.querySelectorAll('dialog[open] .shape-card')];
+    const wide = cards.flatMap((c) => [...c.querySelectorAll('.shape-name, .shape-note')].filter((t) => t.getBoundingClientRect().width > c.clientWidth + 1).map((t) => t.textContent));
+    return { n: cards.length, inside: d.left >= 0 && d.top >= 0 && d.right <= innerWidth && d.bottom <= innerHeight, wide };
+  });
+  check(r.n === n && r.inside && !r.wide.length, `${what}: the dialog shows all ${n} (${JSON.stringify(r)})`);
+}
+
+/** Nine lots at every bench: any of them can be picked, looked up in the collection, and sold. */
+async function manyOres(page, input, { label, mobile }) {
+  const waiting = await page.evaluate(() => {
+    const { game: g, app, probe } = window.facetfall;
+    const f = g.forge;
+    for (const l of f.lots()) f.sellOre(l.id);
+    const work = {
+      crush: () => {},
+      grind: (l) => {
+        for (let i = 0; i < 1024 && l.stage === 'raw'; i++) if (!l.crush.removed.includes(probe.orePatch(l.id, i % 32, i >> 5))) f.crush(l.id, i % 32, i >> 5);
+      },
+      sieve: (l) => {
+        while (l.stage === 'gravel') f.grind(l.id, 1);
+      },
+      separate: (l) => {
+        while (l.stage === 'dust') f.sift(l.id, { travel: 2, spill: 0.1 });
+      },
+      smelt: (l) => f.separate(l.id, 'magnet'),
+    };
+    const steps = Object.keys(work);
+    const out = {};
+    steps.forEach((step, k) => {
+      out[step] = [];
+      for (let i = 0; i < 9; i++) {
+        g.state.coins = 50000;
+        const o = f.offers()[i % 8];
+        f.buyOre(o.id);
+        for (const s of steps.slice(0, k + 1)) work[s](f.lot(o.id));
+        out[step].push(o.id);
+      }
+      app.tips.mark(step);
+    });
+    return out;
+  });
+  const onBench = (step) => page.evaluate((step) => window.facetfall.game.forge.current(step).id, step);
+  for (const [step, ids] of Object.entries(waiting)) {
+    section = `${label} choose at ${step}`;
+    await go(page, input, step, mobile);
+    const change = page.locator('.change-btn');
+    check(/8 more/.test(await change.textContent()), 'the bench says how many more are waiting');
+    await tapLocator(page, input, change);
+    await page.waitForSelector('.ore-dialog[open]');
+    await pickDialogCheck(page, step, 9);
+    if (step === 'crush' || step === 'smelt') await shot(page, `${label}-choose-${step}`);
+    const st = await S(page);
+    const keys = await page.$$eval('.ore-dialog .shape-card', (l) => l.map((e) => e.dataset.ore));
+    const worth = keys.map((k) => oreCoins(st.ores[k]));
+    check([...keys].sort().join() === [...ids].sort().join() && worth.every((w, i) => !i || w <= worth[i - 1]), `everything at the bench is there, the dearest first (${worth.join(' ')})`);
+    // closing it changes nothing, the last one is as easy to take as the first
+    const before = await onBench(step);
+    await tapLocator(page, input, page.locator('.ore-dialog .dialog-close'));
+    await sleep(120);
+    check((await page.locator('dialog[open]').count()) === 0 && (await onBench(step)) === before, 'closing the dialog keeps the ore on the bench');
+    for (const pick of [keys.at(-1), keys[0]]) {
+      await sleep(450);
+      await tapLocator(page, input, page.locator('.change-btn'));
+      await page.waitForSelector('.ore-dialog[open]');
+      await tapLocator(page, input, page.locator(`.shape-card[data-ore="${pick}"]`));
+      await sleep(120);
+      const name = (await page.locator('.bench-side .stone-name').textContent()).toLowerCase();
+      check((await onBench(step)) === pick && name.includes(st.ores[pick].metal) && (await page.locator('dialog[open]').count()) === 0, `the picked ore is on the bench (${name})`);
+    }
+  }
+  section = `${label} choose at smelt`;
+  const lit = await onBench('smelt');
+  const hb = await holdButton(page);
+  await input.down(hb.x, hb.y);
+  await sleep(500);
+  await input.up();
+  check((await lotOf(page, lit)).smelt.temp > 0, 'the furnace is running');
+  await tapLocator(page, input, page.locator('.change-btn'));
+  await page.waitForSelector('.ore-dialog[open]');
+  const s1 = (await lotOf(page, lit)).smelt;
+  await sleep(400);
+  const s2 = (await lotOf(page, lit)).smelt;
+  check(s1.temp === s2.temp && s1.ms === s2.ms, 'and waits while the player chooses');
+  await tapLocator(page, input, page.locator('.ore-dialog .dialog-close'));
+  // done with one: the next is up to the player
+  section = `${label} next ore`;
+  const last = await page.evaluate(() => {
+    const { game: g, app, probe } = window.facetfall;
+    app.go('crush');
+    const l = g.forge.current('crush');
+    let left = new Set(Array.from({ length: 1024 }, (_, i) => probe.orePatch(l.id, i % 32, i >> 5)).filter((p) => p >= 0)).size - l.crush.removed.length;
+    for (let i = 0; i < 1024 && left > 1; i++) {
+      const p = probe.orePatch(l.id, i % 32, i >> 5);
+      if (p < 0 || l.crush.removed.includes(p)) continue;
+      g.forge.crush(l.id, i % 32, i >> 5);
+      left--;
+    }
+    const at = Array.from({ length: 1024 }, (_, i) => i).filter((i) => probe.orePatch(l.id, i % 32, i >> 5) >= 0 && !l.crush.removed.includes(probe.orePatch(l.id, i % 32, i >> 5)));
+    const i = at[at.length >> 1];
+    return { id: l.id, x: i % 32, y: i >> 5 };
+  });
+  await sleep(200);
+  await atRest(page);
+  const lump = await page.locator('.crush-canvas').boundingBox();
+  await input.tap(lump.x + ((last.x + 6.5) * lump.width) / 44, lump.y + ((last.y + 6.5) * lump.height) / 44);
+  await sleep(300);
+  check((await lotOf(page, last.id)).stage === 'gravel' && (await page.locator('.change-btn').isHidden()), 'the last blow finishes the lump');
+  await tapLocator(page, input, page.locator('.next-ore'));
+  await page.waitForSelector('.ore-dialog[open]');
+  await pickDialogCheck(page, 'next ore', 8);
+  const next = await page.locator('.ore-dialog .shape-card').nth(5).getAttribute('data-ore');
+  await tapLocator(page, input, page.locator(`.shape-card[data-ore="${next}"]`));
+  await sleep(120);
+  check((await onBench('crush')) === next && (await page.locator('.bench-done').isHidden()), 'the next ore is the one that was picked');
+
+  section = `${label} ores in the collection`;
+  await go(page, input, 'collection', mobile);
+  await tapLocator(page, input, page.locator('.chip[data-tab="ores"]'));
+  await sleep(120);
+  await tapLocator(page, input, page.locator('.pager button').last());
+  await sleep(100);
+  check(/2 \/ 4/.test(await page.locator('.pager').textContent()), 'all 45 ores are on four pages');
+  await page.evaluate(() => (document.querySelector('.view').scrollTop = 0));
+  const slot = page.locator('.grid .slot').nth(9);
+  const id = await slot.getAttribute('data-id');
+  await tapLocator(page, input, slot);
+  await sleep(100);
+  await page.evaluate(() => (document.querySelector('.view').scrollTop = 0));
+  await shot(page, `${label}-collection-ores`);
+  const l = await lotOf(page, id);
+  const detail = await page.locator('.detail-panel').textContent();
+  const pays = oreCoins(l);
+  check(detail.includes(cm3(leftIn(l))) && detail.includes(coinText(l.boughtFor)) && detail.includes(`Sell ${coinText(pays)}`) && pays < l.boughtFor, `it shows the metal, what it cost (${l.boughtFor}) and what it sells for (${pays})`);
+  const c0 = (await S(page)).coins;
+  const sell = at(await page.locator('.detail-foot button').last().boundingBox(), 0.5, 0.5);
+  await input.tap(sell.x, sell.y);
+  await input.tap(sell.x, sell.y);
+  await sleep(200);
+  let st = await S(page);
+  check(!st.ores[id] && st.coins === c0 + pays && Object.values(st.ores).filter((o) => o.owner === 'player').length === 44, `a double press sold it once (${c0} → ${st.coins})`);
+  await sleep(450);
+  // from the shelf to the bench it is waiting at
+  const other = page.locator('.grid .slot').nth(1);
+  const oid = await other.getAttribute('data-id');
+  await tapLocator(page, input, other);
+  await sleep(100);
+  await tapLocator(page, input, page.locator('.work-ore'));
+  await sleep(200);
+  const where = await page.evaluate(() => window.facetfall.app.current);
+  check(waiting[where].includes(oid) || oid === last.id, `the shelf leads to the right bench (${where})`);
+  check((await onBench(where)) === oid, 'with that ore on it');
+
+  section = `${label} ore sale`;
+  await go(page, input, 'market', mobile);
+  await tapLocator(page, input, page.locator('.chip[data-tab="sell"]'));
+  await sleep(120);
+  const row = page.locator(`.rows .row[data-id="${oid}"]`);
+  await row.scrollIntoViewIfNeeded();
+  await sleep(80);
+  const price = oreCoins(st.ores[oid]);
+  check((await row.textContent()).includes(`Sell ${coinText(price)}`), `ore is on the sell list for ${price}`);
+  await shot(page, `${label}-market-sell-ore`);
+  await tapLocator(page, input, row.locator('.trade-btn'));
+  await sleep(150);
+  const st2 = await S(page);
+  check(!st2.ores[oid] && st2.coins === st.coins + price && /✓ Sold/.test(await row.textContent()), `sold, with a receipt (${st.coins} → ${st2.coins})`);
+
+  section = `${label} choose a piece`;
+  const pieces = await page.evaluate(() => {
+    const { game: g, app } = window.facetfall;
+    g.state.crucible.platinum = 30000;
+    for (const p of g.forge.pieces()) g.forge.sellPiece(p.id);
+    app.tips.mark('set');
+    return ['ring', 'trilogy', 'earrings', 'pendant', 'brooch', 'bracelet', 'necklace', 'armband'].map((i) => g.forge.cast('platinum', i).piece.id);
+  });
+  await go(page, input, 'set', mobile);
+  await tapLocator(page, input, page.locator('.change-btn'));
+  await page.waitForSelector('.piece-dialog[open]');
+  await pickDialogCheck(page, 'set', 8);
+  await shot(page, `${label}-choose-piece`);
+  await tapLocator(page, input, page.locator(`.shape-card[data-piece="${pieces[7]}"]`));
+  await sleep(120);
+  check(/platinum armband/i.test(await page.locator('.set-side .stone-name').textContent()), 'the eighth piece can be picked too');
+}
+
+/** The whole forge with real input: raw ore from the market to a ring with a gem, sold. With `ores`: a workshop full of ore instead. */
+async function forgeRun(browser, mobile, ores = false) {
+  const label = `${ores ? 'ores' : 'forge'}${mobile ? ' phone' : ''}`;
   const ctx = await browser.newContext(mobile ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: DSF, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 800 }, deviceScaleFactor: DSF });
   const page = await ctx.newPage();
   const errors = [];
@@ -1971,10 +2164,17 @@ async function forgeRun(browser, mobile) {
   await page.waitForFunction(() => !!window.facetfall);
   await sleep(300);
   section = label;
+  const o = { label, mobile };
+  if (ores) {
+    await manyOres(page, input, o);
+    section = label;
+    check(errors.length === 0, `no page errors ${errors.length ? JSON.stringify(errors) : ''}`);
+    await ctx.close();
+    return;
+  }
   await go(page, input, 'forge', mobile);
   check(/No ore/.test(await page.locator('.empty-state').textContent()), 'an empty forge says where to get ore');
   await signCheck(page, 'forge', 'crush');
-  const o = { label, mobile };
   const id = await buyOre(page, input, o);
   await crushOre(page, input, id, o);
   await grindOre(page, input, id, o);
@@ -1999,15 +2199,20 @@ async function forgePhonesRun(browser) {
       const page = await ctx.newPage();
       const input = new Input(page, true, await ctx.newCDPSession(page));
       const name = `${width}x${height}`;
-      const look = async (what, art) => {
+      const look = async (what, art, scrolls = false) => {
         await sleep(220);
         await page.screenshot({ path: path.join(OUT, `phone-${name}-${what}.png`) });
         section = 'forge phones';
         const r = await page.evaluate(() => {
           const v = document.querySelector('.view');
-          return { wide: document.querySelector('.app').scrollWidth - innerWidth, down: v.scrollHeight - v.clientHeight, across: v.scrollWidth - v.clientWidth };
+          const size = { wide: document.querySelector('.app').scrollWidth - innerWidth, down: v.scrollHeight - v.clientHeight, across: v.scrollWidth - v.clientWidth };
+          // what sticks out below the end of the scroll range can never be seen
+          v.scrollTop = 1e4;
+          const lost = Math.max(...[...v.children].filter((e) => e.tagName !== 'DIALOG').map((e) => e.getBoundingClientRect().bottom)) - v.getBoundingClientRect().bottom;
+          v.scrollTop = 0;
+          return { ...size, lost: Math.round(lost) };
         });
-        check(r.wide <= 0 && r.across <= 1 && r.down <= 1, `${name} ${what}: everything fits (${JSON.stringify(r)})`);
+        check(r.wide <= 0 && r.across <= 1 && r.lost <= 1 && (scrolls || r.down <= 1), `${name} ${what}: everything ${scrolls ? 'can be reached' : 'fits'} (${JSON.stringify(r)})`);
         await layoutCheck(page, `${name} ${what}`);
         section = 'forge phones';
         if (art) await tipCheck(page, `${name} ${what}`, art);
@@ -2040,14 +2245,38 @@ async function forgePhonesRun(browser) {
           window.facetfall.app.go(view);
         }, { view, stage });
         await look(view, '.bench-canvas');
-        // the same bench on a later visit: no tip, and the queue in its place
+        // the same bench on a later visit: no tip, and the way to the other ores in its place
         await page.evaluate((view) => {
           window.facetfall.app.tips.mark(view);
           window.facetfall.app.go('mine');
           window.facetfall.app.go(view);
         }, view);
         await look(`${view}-later`);
+        await page.locator('.change-btn').tap();
+        await page.waitForSelector('.ore-dialog[open]');
+        await pickDialogCheck(page, `${name} ${view}`, 3);
+        await page.locator('.ore-dialog .dialog-close').tap();
       }
+      // three or four lots are at the furnace now: they are all on their shelf
+      await page.evaluate(() => {
+        const { app } = window.facetfall;
+        app.collectionTab = 'ores';
+        app.go('collection');
+      });
+      await look('collection-ores');
+      // with more than a page of them, the last row and the page buttons can still be reached
+      await page.evaluate(() => {
+        const { game: g, app } = window.facetfall;
+        for (let i = 0; i < 12; i++) g.forge.buyOre(g.forge.offers()[0].id);
+        app.refresh();
+      });
+      await page.locator('.pager button').last().scrollIntoViewIfNeeded();
+      const turn = await page.evaluate(() => {
+        const b = document.querySelector('.pager button:last-child').getBoundingClientRect();
+        const s = document.querySelector('.stage').getBoundingClientRect();
+        return b.top >= s.top && b.bottom <= s.bottom;
+      });
+      check(turn, `${name}: the page buttons of a full shelf can be reached`);
       await page.evaluate(() => {
         const { game: g, app } = window.facetfall;
         g.state.crucible.gold = 20000;
@@ -2093,7 +2322,7 @@ async function forgePhonesRun(browser) {
         app.collectionTab = 'jewellery';
         app.go('collection');
       });
-      await look('collection');
+      await look('collection', null, true); // three gems with long names take more lines than the smallest phone has
       await page.evaluate(() => {
         const { app } = window.facetfall;
         app.marketTab = 'sell';
@@ -2118,6 +2347,8 @@ async function forgePhonesRun(browser) {
     if (!ONLY || ONLY === 'phones') await phonesRun(browser);
     if (!ONLY || ONLY === 'forge') await forgeRun(browser, false);
     if (!ONLY || ONLY === 'forge-mobile') await forgeRun(browser, true);
+    if (!ONLY || ONLY === 'ores') await forgeRun(browser, false, true);
+    if (!ONLY || ONLY === 'ores-mobile') await forgeRun(browser, true, true);
     if (!ONLY || ONLY === 'forge-phones') await forgePhonesRun(browser);
   } catch (e) {
     failures++;

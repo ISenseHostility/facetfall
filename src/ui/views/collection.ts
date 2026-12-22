@@ -1,14 +1,16 @@
 import { BALANCE } from '../../core/balance';
-import { castingPrice, cm3 } from '../../core/metal';
+import { stepOf } from '../../core/forge';
+import { castingPrice, cm3, metalLeft, oreSellPrice } from '../../core/metal';
 import { slotDone, slotEmpty, slotOpen } from '../../core/setting';
-import type { Ingot, Piece, Stone } from '../../core/types';
+import type { Ingot, OreLot, Piece, Stone } from '../../core/types';
 import type { App, Layout, View } from '../app';
 import { stoneIcon } from '../art';
 import { clear, fmt, h } from '../dom';
-import { castIcon, pieceIcon, settingText } from '../metalArt';
+import { castIcon, lotIcon, pieceIcon, settingText } from '../metalArt';
 import { play } from '../sound';
 import { button, coin, gradeClass, panel } from '../widgets';
-import { facetSummary, ingotName, metalName, originText, pieceName, shapeName, slotsText, speciesName, stoneName } from './names';
+import { BENCHES } from '../workshops';
+import { facetSummary, ingotName, lotName, lumpText, metalName, originText, pieceName, shapeName, slotsText, speciesName, stoneName } from './names';
 
 type Tab = App['collectionTab'];
 
@@ -74,7 +76,8 @@ export class CollectionView implements View {
     const g = this.app.game;
     if (tab === 'gems') return g.collection().map((s) => this.gem(s));
     if (tab === 'jewellery') return g.forge.pieces().map((p) => this.jewel(p));
-    return g.forge.ingots().map((i) => this.ingot(i));
+    if (tab === 'ingots') return g.forge.ingots().map((i) => this.ingot(i));
+    return g.forge.lots().map((l) => this.ore(l));
   }
 
   private gem(s: Stone): Exhibit {
@@ -121,6 +124,19 @@ export class CollectionView implements View {
     };
   }
 
+  private ore(l: OreLot): Exhibit {
+    return {
+      id: l.id,
+      name: lotName(l),
+      icon: (cls) => lotIcon(l, cls),
+      corner: { text: l.grade, cls: gradeClass(l.grade) },
+      price: oreSellPrice(l),
+      sell: () => this.app.game.forge.sellOre(l.id),
+      details: () => this.oreDetails(l),
+      action: () => this.workButton(l),
+    };
+  }
+
   // ---------------------------------------------------------------- shelf
 
   render(): void {
@@ -135,7 +151,7 @@ export class CollectionView implements View {
     if (key === this.lastKey) return;
     this.lastKey = key;
     clear(this.chips);
-    for (const [t, text] of [['gems', 'Gems'], ['jewellery', 'Jewellery'], ['ingots', 'Ingots']] as const) {
+    for (const [t, text] of [['gems', 'Gems'], ['jewellery', 'Jewellery'], ['ingots', 'Ingots'], ['ores', 'Ores']] as const) {
       const c = h('button', { class: `chip ${tab === t ? 'active' : ''}`, type: 'button', 'data-tab': t, 'aria-pressed': tab === t ? 'true' : 'false' }, text);
       c.addEventListener('click', () => {
         this.app.collectionTab = t;
@@ -199,15 +215,24 @@ export class CollectionView implements View {
       gems: ['Your showcase is empty', 'Keep a polished gem, or buy one at the market. Kept gems show here with their full history.'],
       jewellery: ['No jewellery yet', 'Cast a ring, a necklace or a crown at the forge. Everything you make shows here.'],
       ingots: ['No ingots stored', 'Cast an ingot of any size at the forge. Sell it, or melt it back later.'],
+      ores: ['No ore in the workshop', 'Buy raw ore at the market. It shows here until it is smelted, whatever bench it is at.'],
     }[tab] as [string, string];
+    const buyOre = () => {
+      this.app.marketTab = 'ore';
+      this.app.go('market');
+    };
     this.detail.append(
       h('h2', null, title),
       h('p', null, text),
       h(
         'div',
         { class: 'btn-row' },
-        tab === 'gems' ? button('Go polish', { kind: 'gold', onClick: () => this.app.go('polish') }) : button('Go cast', { kind: 'gold', onClick: () => this.app.go('cast') }),
-        button('Market', { onClick: () => this.app.go('market') }),
+        ...(tab === 'ores'
+          ? [button('Buy ore', { kind: 'gold', onClick: buyOre })]
+          : [
+              tab === 'gems' ? button('Go polish', { kind: 'gold', onClick: () => this.app.go('polish') }) : button('Go cast', { kind: 'gold', onClick: () => this.app.go('cast') }),
+              button('Market', { onClick: () => this.app.go('market') }),
+            ]),
       ),
     );
   }
@@ -312,6 +337,33 @@ export class CollectionView implements View {
       row('Volume', cm3(i.volume)),
       row('In the crucible', cm3(f.molten(i.metal))),
     );
+  }
+
+  private oreDetails(l: OreLot): HTMLElement {
+    const left = metalLeft(l);
+    const lost = l.metalIn - left;
+    return h(
+      'div',
+      { class: 'detail-text' },
+      h('div', { class: 'detail-title' }, lotName(l)),
+      h('div', { class: 'detail-sub' }, lumpText(l)),
+      row('Metal left', cm3(left)),
+      row('Lost so far', lost ? cm3(lost) : 'none', lost ? 'bad' : ''),
+      l.boughtFor === null ? null : row('You paid', h('span', { class: 'num' }, fmt(l.boughtFor))),
+    );
+  }
+
+  /** On to the bench it is waiting at. */
+  private workButton(l: OreLot): HTMLButtonElement {
+    const step = stepOf(l);
+    return button(`${BENCHES[step].label} it`, {
+      kind: 'gold',
+      cls: 'work-ore',
+      onClick: () => {
+        this.app.game.setActive(step, l.id);
+        this.app.go(step);
+      },
+    });
   }
 
   private meltButton(i: Ingot): HTMLButtonElement {

@@ -1262,6 +1262,15 @@ h2 {
   color: var(--gold);
 }
 
+/* whatever else is waiting at the bench */
+.change-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .cut-dialog {
   width: min(100vw - 12px, 720px);
   max-width: none;
@@ -1943,6 +1952,7 @@ h2 {
 
 /* a second thing to do with it gets a row of its own */
 .detail-foot .set-gems,
+.detail-foot .work-ore,
 .detail-foot .melt-ingot {
   order: -1;
   flex: 1 0 100%;
@@ -2967,6 +2977,11 @@ h2 {
   line-height: 14px;
 }
 
+/* "Platinum" in capitals is wider than a card */
+.mobile .piece-dialog .shape-note {
+  font-family: var(--body);
+}
+
 /* so that "Portuguese" fits its card */
 @media (max-width: 380px) {
   .mobile .shape-name {
@@ -3089,18 +3104,27 @@ h2 {
 
 .mobile .item-sub {
   font-size: 16px;
+  line-height: 18px;
   max-width: 200px;
+  white-space: normal;
+}
+
+/* long names wrap: nothing runs under the button */
+.mobile .item-text {
+  min-width: 0;
 }
 
 .mobile .view-collection {
-  flex-direction: column-reverse;
-  justify-content: flex-end;
+  flex-direction: column;
+  justify-content: flex-start;
   align-items: stretch;
   gap: 4px;
   padding-top: 6px;
 }
 
+/* above the grid by order, not by a reversed column: what overflows one of those cannot be scrolled to */
 .mobile .detail-panel {
+  order: -1;
   width: 100%;
 }
 
@@ -3141,6 +3165,70 @@ h2 {
 .mobile .slot-sprite {
   width: 64px;
   height: 64px;
+}
+
+/* three rows of slots on a short phone, four side by side on a narrow one */
+.short .grid {
+  grid-auto-rows: 64px;
+  gap: 4px;
+}
+
+.short .grid-panel {
+  gap: 4px;
+}
+
+.short .view-collection {
+  padding-top: 2px;
+}
+
+.short .view-collection .chip {
+  min-height: 36px;
+}
+
+.short .detail {
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 4px 8px;
+}
+
+.short .detail-art {
+  height: 96px;
+}
+
+.short .detail-title {
+  letter-spacing: -1px;
+}
+
+.short .detail-sprite {
+  width: 80px;
+  height: 80px;
+}
+
+.short .detail-text {
+  gap: 0;
+}
+
+.short .detail-text .kv,
+.short .detail-sub {
+  margin: 0;
+  padding: 0;
+  line-height: 20px;
+}
+
+.short .slot-sprite {
+  width: 48px;
+  height: 48px;
+}
+
+@media (max-width: 380px) {
+  .mobile .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: 66px;
+  }
+
+  .mobile .slot-sprite {
+    width: 48px;
+    height: 48px;
+  }
 }
 
 .mobile .view-forge {
@@ -3256,13 +3344,14 @@ h2 {
 }
 
 .mobile .detail-foot .set-gems,
+.mobile .detail-foot .work-ore,
 .mobile .detail-foot .melt-ingot {
   order: 0;
   flex: 0 1 auto;
 }
 
 /* two buttons fill the row; the price is on Sell anyway */
-.mobile .detail-foot:has(.set-gems, .melt-ingot) .coins {
+.mobile .detail-foot:has(.set-gems, .work-ore, .melt-ingot) .coins {
   display: none;
 }
 
@@ -3309,6 +3398,18 @@ h2 {
 .mobile .cast-setup,
 .mobile .cast-result {
   gap: 4px;
+}
+
+/* four shelves in one row */
+.mobile .view-collection .chips {
+  flex: 1;
+  justify-content: space-between;
+  gap: 0;
+}
+
+.mobile .view-collection .chip {
+  padding: 0;
+  letter-spacing: -1px;
 }
 
 .mobile .view-collection .grid-head .count {
@@ -3377,7 +3478,8 @@ h2 {
 
 /* the first job shows its tip where the queue would be */
 .mobile .tip-card:not([hidden]) ~ .polish-side .queue-icons,
-.short .tip-card:not([hidden]) ~ .bench-side .queue-icons,
+.short .view-separate .tip-card:not([hidden]) ~ .bench-side .change-btn,
+.short .view-smelt .tip-card:not([hidden]) ~ .bench-side .change-btn,
 .short .tip-card:not([hidden]) ~ .polish-side .value-line,
 .short .tip-card:not([hidden]) ~ .set-side .value-line {
   display: none;

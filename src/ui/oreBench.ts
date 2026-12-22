@@ -5,11 +5,11 @@ import type { OreLot } from '../core/types';
 import { artScale, artStep, type App, type Layout, type View } from './app';
 import { assetUrl, ctx2d } from './assets';
 import { clear, h, setText } from './dom';
-import { lotIcon } from './metalArt';
+import { OreDialog } from './oreDialog';
 import { TipCard } from './tip';
-import { Bar, button, gradeClass, label, panel } from './widgets';
+import { Bar, button, ChangeButton, gradeClass, label, panel } from './widgets';
 import { BENCHES, type ForgeView } from './workshops';
-import { lotName } from './views/names';
+import { lotName, lumpText } from './views/names';
 
 export interface BenchSpec {
   tip: [title: string, text: string];
@@ -53,7 +53,8 @@ export abstract class OreBench implements View {
   private readonly metalText = h('span', { class: 'num' });
   private readonly actions = h('div', { class: 'btn-row actions' });
   private readonly doneText = h('p', { class: 'bench-done', hidden: true });
-  private readonly queueRow = h('div', { class: 'queue-icons' });
+  private readonly change = new ChangeButton('Change ore', () => this.choose());
+  private readonly dialog = new OreDialog();
 
   constructor(
     protected readonly app: App,
@@ -75,9 +76,9 @@ export abstract class OreBench implements View {
       this.rows,
       this.doneText,
       this.actions,
-      this.queueRow,
+      this.change.el,
     );
-    this.el = h('section', { class: `view view-forge view-ore view-${id}` }, this.bench, this.side, this.empty, this.hint);
+    this.el = h('section', { class: `view view-forge view-ore view-${id}` }, this.bench, this.side, this.empty, this.hint, this.dialog.el);
   }
 
   // ---- what a bench fills in
@@ -123,6 +124,7 @@ export abstract class OreBench implements View {
 
   unmount(): void {
     this.release();
+    this.dialog.close();
     this.finished = null;
     this.app.game.flush();
   }
@@ -190,14 +192,14 @@ export abstract class OreBench implements View {
       this.grade.className = gradeClass(lot.grade);
       this.grade.title = `Grade ${lot.grade}: ${Math.round(BALANCE.ore.gradeShare[lot.grade] * 100)}% metal`;
       clear(this.sub);
-      this.sub.append(`${Math.round(BALANCE.ore.gradeShare[lot.grade] * 100)}% metal, ${cm3(lot.size)} lump`);
+      this.sub.append(lumpText(lot));
       this.metalBar.set(metalLeft(lot) / lot.metalIn);
       setText(this.metalText, cm3(metalLeft(lot)));
       this.doneText.hidden = !done;
       if (done) setText(this.doneText, this.doneNote(lot));
       clear(this.actions);
-      if (done) this.renderActions(lot, queue.length);
-      this.renderQueue(lot, queue);
+      if (done) this.renderActions(lot, queue);
+      this.change.set(done ? 0 : queue.length - 1);
       this.update(lot, done);
     }
     this.tip.update(!done);
@@ -209,7 +211,7 @@ export abstract class OreBench implements View {
     return ORE_STEPS[ORE_STEPS.indexOf(this.id) + 1] ?? 'cast';
   }
 
-  private renderActions(lot: OreLot, waiting: number): void {
+  private renderActions(lot: OreLot, queue: OreLot[]): void {
     const next = this.nextStep();
     this.actions.append(
       button(BENCHES[next].label, {
@@ -221,16 +223,7 @@ export abstract class OreBench implements View {
         },
       }),
     );
-    if (waiting)
-      this.actions.append(
-        button(`Next lot (${waiting})`, {
-          onClick: () => {
-            this.finished = null;
-            this.lastKey = '';
-            this.app.refresh();
-          },
-        }),
-      );
+    if (queue.length) this.actions.append(button(`Next ore (${queue.length})`, { cls: 'next-ore', onClick: () => (queue.length > 1 ? this.choose() : this.take(queue[0]!.id)) }));
     else if (this.id === 'crush')
       this.actions.append(
         button('Buy ore', {
@@ -242,23 +235,22 @@ export abstract class OreBench implements View {
       );
   }
 
-  private renderQueue(lot: OreLot, queue: OreLot[]): void {
-    clear(this.queueRow);
-    this.queueRow.hidden = queue.length === 0 || (queue.length === 1 && queue[0] === lot);
-    if (this.queueRow.hidden) return;
-    this.queueRow.append(label('Waiting'));
-    for (const q of queue.slice(0, 6)) {
-      const b = h('button', { class: `slot-btn ${q === lot ? 'sel' : ''}`, type: 'button', title: lotName(q), 'aria-label': `${lotName(q)}, grade ${q.grade}` }, lotIcon(q, 'sprite icon-1x'));
-      b.addEventListener('click', () => {
-        this.release();
-        this.finished = null;
-        this.lastKey = '';
-        this.app.game.setActive(this.id, q.id);
-        this.render();
-      });
-      this.queueRow.appendChild(b);
-    }
-    if (queue.length > 6) this.queueRow.append(h('span', { class: 'num' }, `+${queue.length - 6}`));
+  /** Pick any of the lots that wait here. Whatever was going on stops for it. */
+  private choose(): void {
+    this.interrupt();
+    const lot = this.lot();
+    this.dialog.open(this.app.game.forge.queue(this.id), lot, (id) => {
+      if (id !== lot?.id) this.take(id);
+    });
+  }
+
+  /** Put another lot on the bench. */
+  private take(id: string): void {
+    this.release();
+    this.finished = null;
+    this.lastKey = '';
+    this.app.game.setActive(this.id, id);
+    this.app.refresh();
   }
 
   private renderEmpty(): void {

@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/core/balance';
 import { stepGrade } from '../src/core/cut';
 import { heatOf, heatStep, heatZone, newSmelt, runFurnace, smeltDone, smeltLoss } from '../src/core/furnace';
-import { STAGE_FOR } from '../src/core/forge';
+import { STAGE_FOR, stepOf } from '../src/core/forge';
 import { sellPrice } from '../src/core/market';
-import { castingPrice, ITEM_INFO, METAL_INFO, metalLeft, metalPrice, orePrice } from '../src/core/metal';
+import { castingPrice, ITEM_INFO, METAL_INFO, metalLeft, metalPrice, orePrice, oreSellPrice } from '../src/core/metal';
 import { mulberry32 } from '../src/core/rng';
 import { loadSave, MemoryStorage, SAVE_KEY, SAVE_VERSION, validateSave } from '../src/core/save';
 import { barsFor, settingFactor, settingStep, settingZone } from '../src/core/setting';
 import { buildOre } from '../src/core/shell';
 import { shakeOf, SieveTracker } from '../src/core/sieve';
-import { ITEMS, METALS, METHODS, ORE_GRADES, type Metal, type SettingStyle } from '../src/core/types';
+import { ITEMS, METALS, METHODS, ORE_GRADES, ORE_STAGES, type Metal, type SettingStyle } from '../src/core/types';
 import { buyLump, finishedGem, lumpPixels, newGame, smeltLot, workLot } from './helpers';
 
 describe('buying ore', () => {
@@ -50,6 +50,75 @@ describe('buying ore', () => {
     expect(game.state.coins).toBe(0);
     expect(game.forge.offers()).toHaveLength(BALANCE.ore.stock);
     expect(game.forge.current('crush')!.id).toBe(o.id);
+  });
+});
+
+describe('selling ore', () => {
+  it('always pays less than the ore cost, whatever it is and however far along', () => {
+    const { game } = newGame();
+    for (const metal of METALS)
+      for (const grade of ORE_GRADES)
+        for (const size of [BALANCE.ore.sizeMin, BALANCE.ore.sizeMax]) {
+          const lot = buyLump(game, metal, grade, size);
+          for (const stage of ORE_STAGES) {
+            workLot(game, lot, stage);
+            const pays = oreSellPrice(lot);
+            expect(pays, `${metal} ${grade} ${stage}`).toBeGreaterThanOrEqual(1);
+            expect(pays, `${metal} ${grade} ${stage}`).toBeLessThan(lot.boughtFor!);
+          }
+          // careful work keeps its price, and smelting it is worth far more
+          expect(oreSellPrice(lot)).toBe(Math.max(1, Math.floor(((BALANCE.market.metal[metal] * lot.metalIn) / 1000) * BALANCE.ore.priceShare * BALANCE.ore.sellShare)));
+          expect(oreSellPrice(lot)).toBeLessThan(metalPrice(metal, metalLeft(lot)));
+          expect(game.forge.sellOre(lot.id).ok).toBe(true);
+        }
+  });
+
+  it('pays only for the metal that is still in it', () => {
+    const { game } = newGame();
+    const lot = buyLump(game, 'gold', 'A');
+    const whole = oreSellPrice(lot);
+    workLot(game, lot, 'sifted');
+    game.forge.separate(lot.id, 'magnet'); // wrong for gold: 75% gone
+    expect(oreSellPrice(lot)).toBeLessThanOrEqual(Math.ceil(whole * 0.25));
+    lot.lost.smelt = lot.metalIn;
+    expect(oreSellPrice(lot)).toBe(1);
+  });
+
+  it('sells once, only what is yours, and the bench goes on with the next lot', () => {
+    const { game } = newGame();
+    const [a, b] = [buyLump(game, 'silver'), buyLump(game, 'iron')];
+    game.setActive('crush', a.id);
+    game.setActive('collection', a.id);
+    const { coins, stats } = game.state;
+    const [pays, sold] = [oreSellPrice(a), stats.sold];
+    expect(game.forge.sellOre(a.id)).toEqual({ ok: true, coins: pays });
+    expect(game.forge.sellOre(a.id)).toMatchObject({ ok: false, reason: 'missing' });
+    expect(game.state.coins).toBe(coins + pays);
+    expect(game.state.stats.sold).toBe(sold + 1);
+    expect(game.state.active.collection).toBeNull();
+    expect(game.state.ledger.at(-1)).toMatchObject({ kind: 'sell', stoneId: a.id, coins: pays });
+    expect(game.forge.lots()).toEqual([b]);
+    expect(game.forge.current('crush')).toBe(b);
+    const offer = game.forge.offers()[0]!;
+    expect(game.forge.sellOre(offer.id)).toMatchObject({ ok: false, reason: 'missing' });
+    expect(game.forge.offers()).toHaveLength(BALANCE.ore.stock);
+    expect(validateSave(JSON.parse(JSON.stringify(game.state)))).toBe(true);
+  });
+});
+
+describe('choosing the next ore', () => {
+  it('any lot that waits at a bench can go on it, however many there are', () => {
+    const { game } = newGame();
+    for (const [step, stage] of Object.entries(STAGE_FOR) as [keyof typeof STAGE_FOR, (typeof STAGE_FOR)[keyof typeof STAGE_FOR]][]) {
+      const lots = Array.from({ length: 9 }, () => buyLump(game, 'copper'));
+      for (const l of lots) workLot(game, l, stage);
+      expect(game.forge.queue(step)).toHaveLength(9);
+      for (const l of lots) {
+        expect(stepOf(l)).toBe(step);
+        game.setActive(step, l.id);
+        expect(game.forge.current(step)).toBe(l);
+      }
+    }
   });
 });
 

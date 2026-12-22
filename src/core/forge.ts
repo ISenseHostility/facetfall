@@ -3,7 +3,7 @@ import { stepGrade, type FacetGrade } from './cut';
 import { heatOf, newSmelt, runFurnace, smeltDone, smeltLoss } from './furnace';
 import { BOWL_MASK } from './grind';
 import { sellPrice } from './market';
-import { castingPrice, cm3, ITEM_INFO, METAL_INFO, metalContent, metalLeft, metalPrice, orePrice } from './metal';
+import { castingPrice, cm3, ITEM_INFO, METAL_INFO, metalContent, metalLeft, metalPrice, orePrice, oreSellPrice } from './metal';
 import { decodeCoverage, encodeCoverage, stampCoverage, type Pt } from './polish';
 import { pickWeighted } from './rng';
 import { scoreOf } from './score';
@@ -28,6 +28,9 @@ export const STAGE_FOR: Record<OreStep, OreStage> = {
   separate: 'sifted',
   smelt: 'concentrate',
 };
+
+/** The bench a lot is waiting at. */
+export const stepOf = (lot: OreLot): OreStep => ORE_STEPS.find((s) => STAGE_FOR[s] === lot.stage)!;
 
 /** What the forge needs from the game: the save, its random numbers and its bookkeeping. */
 export interface ForgeHost {
@@ -387,6 +390,14 @@ export class Forge {
   }
 
   // ---------------------------------------------------------------- selling
+
+  /** Ore can go at any stage, for less than it cost. */
+  sellOre(id: string): MetalSale {
+    const lot = this.lot(id);
+    if (!lot || lot.owner !== 'player') return fail('missing', 'You do not have that ore.');
+    delete this.state.ores[id];
+    return this.earn(id, oreSellPrice(lot));
+  }
 
   sellIngot(id: string): MetalSale {
     const ingot = this.ingot(id);

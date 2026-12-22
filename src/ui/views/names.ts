@@ -1,7 +1,7 @@
 import type { FacetResult, GemSlot, Ingot, Metal, Method, OreLot, OreStage, Piece, Shape, Species, Stone } from '../../core/types';
 import { BALANCE } from '../../core/balance';
 import { facetGrade, SHAPE_INFO } from '../../core/cut';
-import { ITEM_INFO, METAL_INFO } from '../../core/metal';
+import { cm3, ITEM_INFO, METAL_INFO } from '../../core/metal';
 import { slotEmpty } from '../../core/setting';
 
 const NAMES: Record<Species, string> = {
@@ -84,6 +84,11 @@ const STAGE_NAME: Record<OreStage, (metal: string) => string> = {
 /** "Copper ore", "Copper gravel", … whatever is left of the lump by now. */
 export function lotName(lot: OreLot): string {
   return STAGE_NAME[lot.stage](metalName(lot.metal, true));
+}
+
+/** "26% metal, 10.00 cm³ lump": what its grade said when it was whole. */
+export function lumpText(lot: Pick<OreLot, 'grade' | 'size'>): string {
+  return `${Math.round(BALANCE.ore.gradeShare[lot.grade] * 100)}% metal, ${cm3(lot.size)} lump`;
 }
 
 export const METHOD_NAME: Record<Method, string> = { pan: 'Panning', magnet: 'Magnet', froth: 'Froth flotation' };

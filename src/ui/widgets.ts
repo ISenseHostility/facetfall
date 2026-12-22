@@ -26,6 +26,21 @@ export function button(
   return b;
 }
 
+/** Opens the dialog with everything that is waiting at a bench. */
+export class ChangeButton {
+  readonly el: HTMLButtonElement;
+  private count = h('span', { class: 'choice-act' });
+  constructor(text: string, onClick: () => void) {
+    this.el = h('button', { class: 'btn btn-dark change-btn', type: 'button', 'aria-haspopup': 'dialog', hidden: true }, h('span', null, text), this.count);
+    this.el.addEventListener('click', onClick);
+  }
+  /** `more` is how many are waiting besides the one on the bench. With none there is nothing to choose. */
+  set(more: number): void {
+    this.el.hidden = more <= 0;
+    setText(this.count, `${more} more`);
+  }
+}
+
 export function panel(cls: string, ...children: (Node | string | null)[]): HTMLDivElement {
   return h('div', { class: `panel ${cls}` }, ...children);
 }

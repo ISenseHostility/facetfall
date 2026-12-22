@@ -92,7 +92,7 @@ export class App {
   private badges = new Map<NavId, HTMLElement[]>();
   /** Which list the market and the collection open with. */
   marketTab: 'gems' | 'ore' | 'sell' = 'gems';
-  collectionTab: 'gems' | 'jewellery' | 'ingots' = 'gems';
+  collectionTab: 'gems' | 'jewellery' | 'ingots' | 'ores' = 'gems';
   private lastBench: Record<WorkshopId, BenchId> = { lapidary: 'smash', forge: 'crush' };
   private signs: Record<WorkshopId, Sign>;
   private toastBox: HTMLElement;

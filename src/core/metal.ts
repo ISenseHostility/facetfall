@@ -63,6 +63,15 @@ export function orePrice(lot: Pick<OreLot, 'metal' | 'metalIn'>): number {
   return Math.max(minPrice, Math.ceil(((BALANCE.market.metal[lot.metal] * lot.metalIn) / 1000) * priceShare));
 }
 
+/**
+ * What the merchant gives for ore, at any stage before it is metal. It goes by the metal
+ * still in it, and is always less than the ore cost: the profit is in the smelting.
+ */
+export function oreSellPrice(lot: OreLot): number {
+  const { priceShare, sellShare } = BALANCE.ore;
+  return Math.max(1, Math.floor(((BALANCE.market.metal[lot.metal] * metalLeft(lot)) / 1000) * priceShare * sellShare));
+}
+
 /** A piece without its gems. */
 export function castingPrice(piece: Pick<Piece, 'metal' | 'item' | 'volume'>): number {
   return Math.round(((BALANCE.market.metal[piece.metal] * piece.volume) / 1000) * BALANCE.cast.metalFactor) + ITEM_INFO[piece.item].work;

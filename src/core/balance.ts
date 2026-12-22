@@ -115,6 +115,8 @@ export const BALANCE = {
     /** Asking price as a share of what all the metal inside sells for. */
     priceShare: 0.6,
     minPrice: 5,
+    /** The merchant takes ore back for this share of the asking price of what is left in it: always a loss. */
+    sellShare: 0.7,
     /** Lumps on offer. The oldest few make way after every smelt. */
     stock: 8,
     turnover: 2,

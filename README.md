@@ -73,8 +73,8 @@ ignored until the first one is lifted, and pinch zoom is off.
 | **Cut** | **Choose a cut** opens a grid with all 20 cuts, drawn in your gem's own colours (the number of facets is in brackets): round brilliant (12), oval (12), princess (4), cushion (12), radiant (8), emerald cut (8), asscher (8), baguette (4), pear (10), heart (10), cabochon (10), marquise (8), trillion (9), rose (12), briolette (8), Portuguese (16), old mine (8), square (4), hexagon (6) or octagon (8). The cut locks on the first facet. Press and hold: the marker sweeps along the bar. Release on green for a perfect facet. Orange, the first half of the zone, gives an okay facet (**−2**). Release on red and the facet is rough (**−4**). Only rough facets leave a visible flaw on the gem. Under the bar, green is underlined solid and orange dotted, and each facet's pip shows ✓, ≈ or ✕, so you can tell them apart without colour. There are no retries. | Hold the button or the bar, or hold Space or Enter on the button. You may slide off before letting go. |
 | **Polish** | Rub back and forth or in circles over the gem. Each pass needs about six gem widths of real movement. When a pass is done, pick the next finer pad yourself: 400 Coarse → 1000 Medium → 3000 Fine. Going back to a coarser pad resets all polish to dull and costs **−2, −4, −6…** for the 1st, 2nd, 3rd backward switch. | Press and drag on the gem |
 | **Forge** | Turn raw ore into metal and metal into jewellery, on seven benches. See [The forge](#the-forge). | |
-| **Market** | *Gems* and *Ore* are what the merchant offers, *Sell* is everything of yours that can go: gems, jewellery and ingots. Every line shows what it is, its grade or volume and the exact price. | Tap |
-| **Collection** | Your gems, jewellery and ingots, 12 per page, with the details of each and a Sell button. From here you can also set gems in a piece or melt an ingot. | Tap |
+| **Market** | *Gems* and *Ore* are what the merchant offers, *Sell* is everything of yours that can go: gems, jewellery, ingots and ore. Every line shows what it is, its grade or volume and the exact price. | Tap |
+| **Collection** | Your gems, jewellery, ingots and ores, 12 per page, with the details of each and a Sell button. From here you can also set gems in a piece, melt an ingot or take ore to the bench it is waiting at. | Tap |
 
 **Grades:** S 95–100, A 85–94, B 70–84, C 55–69, D 40–54, F 0–39.
 
@@ -118,6 +118,8 @@ give 77/B. Two backward grit changes give 71/B. That ruby sells for 1,245.
 ## The forge
 
 Seven benches in a row, all on the sign. A lot can wait at any of them for as long as you like.
+**Change ore** opens a grid with everything that is waiting at the bench, the dearest first, and so does
+**Next ore** when you are done with one. At the setting bench *Change piece* does the same for jewellery.
 
 | Bench | What you do | What it can cost |
 |---|---|---|
@@ -143,7 +145,8 @@ are 8 to 16 cm³. The merchant always has eight; two of them change every time y
 | Platinum | panning | 1768 °C | 320 |
 | Gold | panning | 1064 °C | 420 |
 
-Ore costs 60% of what all the metal in it sells for.
+Ore costs 60% of what all the metal in it sells for. You can sell it again at any step before it is smelted,
+but always at a loss: the merchant gives 70% of the asking price of the metal that is still in it.
 
 **Jewellery** sells for 1.6 × its metal, plus the work, plus its gems:
 
@@ -190,7 +193,7 @@ Every tunable number is in [`src/core/balance.ts`](src/core/balance.ts):
 - `veryRare`, `ultraRare`: species tagged *Very rare* or *Ultra rare* when their shell opens
 - `market`: starting coins, base prices, price curve, buy markup, merchant stock size and score range
 - `market.metal`: what a cm³ of each metal sells for
-- `ore`: metal per grade, how often grades and metals turn up, lump sizes, asking price, stock
+- `ore`: metal per grade, how often grades and metals turn up, lump sizes, asking price, what selling it back pays, stock
 - `crush`, `grind`, `sieve`, `separate`: work per step, speed limits of the sieve, what mistakes cost
 - `smelt`: time, width of the green, how fast the furnace heats and cools, loss per second
 - `cast`, `set`: what jewellery adds to its metal, how long a pour takes; sweep, zone and price effect of both settings
@@ -255,7 +258,7 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
 
 ```sh
 npm run typecheck  # strict TypeScript
-npm test           # Vitest: rules, saves, assets (137 tests)
+npm test           # Vitest: rules, saves, assets (141 tests)
 npm run build && npm run e2e   # browser play-through
 ```
 
@@ -275,7 +278,7 @@ npm run build && npm run e2e   # browser play-through
   rarest; ruby and diamond are tagged *Very rare* and the pink diamond, about 1 stone in 500,
   *Ultra rare*; the rarity-weighted average price stays near 180.
 - **Full example:** 63 taps → 90/A → 85/A → 77/B → 71/B → ruby sells for 1,245, with one wallet credit.
-- **Forge:** buying; every area of every lump can be crushed; losses of each step and their limits; the
+- **Forge:** buying; ore always sells for less than it cost, at every step; any waiting lot can go on its bench; every area of every lump can be crushed; losses of each step and their limits; the
   sieve judges speed the same at any pointer rate; each metal's method; a player with ordinary
   reactions keeps the furnace in the green for every metal; volumes add up to the last mm³; both
   settings and how hard they are; old saves; damaged saves; the whole line from ore to a sold ring.
@@ -295,6 +298,8 @@ npm run build && npm run e2e   # browser play-through
   cover nothing, the hold button is in view and the cut grid fits without scrolling.
 - **Forge:** raw ore from the market to a sold ring with a gem in it, on a desktop and on a phone, then a
   wrong method, a bad flush setting and an ingot sale. Every bench is also checked on the four phone sizes.
+- **Ores:** a workshop with 45 lots, on a desktop and on a phone: picking any of them at every bench, the
+  furnace that waits meanwhile, and selling ore from the collection and at the market.
 - **Motion:** the signs, icons and menu drop, hop and swing, and do none of it under reduced motion.
 - **Inputs are real** pointer and touch events. The page's `window.facetfall` handle is used only to
   read state and to choose where to aim.
@@ -311,7 +316,7 @@ Environment variables:
 | Variable | Effect |
 |---|---|
 | `E2E_URL` | Test an already running server instead of starting `vite preview` |
-| `E2E_ONLY` | Run one part only: `desktop`, `mobile`, `reduced`, `next`, `phones`, `forge`, `forge-mobile` or `forge-phones`. Parts can run at the same time, each with its own `E2E_PORT` and `E2E_OUT` |
+| `E2E_ONLY` | Run one part only: `desktop`, `mobile`, `reduced`, `next`, `phones`, `forge`, `forge-mobile`, `ores`, `ores-mobile` or `forge-phones`. Parts can run at the same time, each with its own `E2E_PORT` and `E2E_OUT` |
 | `E2E_PORT` | Port for its own `vite preview` (default 4179) |
 | `E2E_OUT` | Screenshot folder |
 | `E2E_DSF` | Device scale factor of the screenshots |

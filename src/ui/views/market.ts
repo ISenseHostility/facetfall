@@ -1,5 +1,5 @@
 import { BALANCE } from '../../core/balance';
-import { cm3, metalLeft, orePrice } from '../../core/metal';
+import { cm3, metalLeft, orePrice, oreSellPrice } from '../../core/metal';
 import { slotOpen } from '../../core/setting';
 import type { Ingot, OreLot, Piece, Stone } from '../../core/types';
 import type { App, Layout, View } from '../app';
@@ -8,7 +8,7 @@ import { clear, fmt, h } from '../dom';
 import { castIcon, lotIcon, pieceIcon } from '../metalArt';
 import { play } from '../sound';
 import { button, coin, gradeClass, label, panel } from '../widgets';
-import { ingotName, lotName, originText, pieceName, shapeName, slotsText, speciesName, stoneName } from './names';
+import { ingotName, lotName, lumpText, originText, pieceName, shapeName, slotsText, speciesName, stoneName } from './names';
 
 type Tab = App['marketTab'];
 
@@ -99,19 +99,19 @@ export class MarketView implements View {
     };
   }
 
-  private ore(l: OreLot): Offer {
-    const price = orePrice(l);
-    const share = Math.round(BALANCE.ore.gradeShare[l.grade] * 100);
+  private ore(l: OreLot, buying: boolean): Offer {
+    const f = this.app.game.forge;
+    const price = buying ? orePrice(l) : oreSellPrice(l);
     return {
       id: l.id,
       icon: lotIcon(l, 'sprite icon-2x'),
       name: lotName(l),
-      sub: `${share}% metal, ${cm3(l.size)} lump`,
-      measure: [h('span', { class: gradeClass(l.grade), title: `Grade ${l.grade}: ${share}% metal` }, l.grade), h('span', { class: 'num vol' }, cm3(metalLeft(l)))],
+      sub: lumpText(l),
+      measure: [h('span', { class: gradeClass(l.grade), title: `Grade ${l.grade}: ${Math.round(BALANCE.ore.gradeShare[l.grade] * 100)}% metal` }, l.grade), h('span', { class: 'num vol' }, cm3(metalLeft(l)))],
       price,
-      buying: true,
-      blocked: this.short(price),
-      trade: () => this.app.game.forge.buyOre(l.id),
+      buying,
+      blocked: buying ? this.short(price) : null,
+      trade: () => (buying ? f.buyOre(l.id) : f.sellOre(l.id)),
     };
   }
 
@@ -148,8 +148,13 @@ export class MarketView implements View {
   private offers(tab: Tab): (() => Offer)[] {
     const g = this.app.game;
     if (tab === 'gems') return g.stock().map((s) => () => this.gem(s, true));
-    if (tab === 'ore') return g.forge.offers().map((l) => () => this.ore(l));
-    return [...g.sellable().map((s) => () => this.gem(s, false)), ...g.forge.pieces().map((p) => () => this.jewel(p)), ...g.forge.ingots().map((i) => () => this.ingot(i))];
+    if (tab === 'ore') return g.forge.offers().map((l) => () => this.ore(l, true));
+    return [
+      ...g.sellable().map((s) => () => this.gem(s, false)),
+      ...g.forge.pieces().map((p) => () => this.jewel(p)),
+      ...g.forge.ingots().map((i) => () => this.ingot(i)),
+      ...g.forge.lots().map((l) => () => this.ore(l, false)),
+    ];
   }
 
   // ---------------------------------------------------------------- list
@@ -160,7 +165,7 @@ export class MarketView implements View {
     const mine = g.sellable();
     const key = [
       this.tab, s.coins, g.capacityLeft(), this.ghosts.size,
-      g.stock().map((x) => x.id), g.forge.offers().map((x) => x.id), mine.map((x) => x.id + x.disposition), Object.keys(s.pieces), Object.keys(s.ingots),
+      g.stock().map((x) => x.id), g.forge.offers().map((x) => x.id), mine.map((x) => x.id + x.disposition), Object.keys(s.pieces), Object.keys(s.ingots), g.forge.lots().map((x) => x.id),
     ].join(':');
     if (key === this.lastKey) return;
     this.lastKey = key;
@@ -183,7 +188,7 @@ export class MarketView implements View {
         ? `The merchant asks ${Math.round((BALANCE.market.buyMarkup - 1) * 100)}% over the sale price. Collection space: ${g.capacityLeft()}.`
         : this.tab === 'ore'
           ? 'A better grade means more metal in the lump. New ore comes in every time you smelt.'
-          : 'Gems sell by species and score, metal by volume. Jewellery is worth more than both.';
+          : 'Gems sell by species and score, metal by volume. Jewellery is worth more than both. Ore sells at a loss.';
     [this.colItem.textContent, this.colMeasure.textContent] = COLUMNS[this.tab];
     clear(this.rows);
     const list = this.offers(this.tab).map((make) => make());

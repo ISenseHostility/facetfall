@@ -1,6 +1,7 @@
 import { BALANCE } from '../../core/balance';
 import { stepGrade, type FacetGrade, type Zone } from '../../core/cut';
 import { HoldController } from '../../core/hold';
+import { ITEM_INFO } from '../../core/metal';
 import { barEffect, barsFor, settingStep, settingZone, slotDone, slotEmpty, slotOpen } from '../../core/setting';
 import type { GemSlot, Piece, SettingStyle, Stone } from '../../core/types';
 import { artScale, artStep, type App, type Layout, type View } from '../app';
@@ -13,8 +14,8 @@ import { PickDialog } from '../pickDialog';
 import { play } from '../sound';
 import { TimingBar } from '../timingBar';
 import { TipCard } from '../tip';
-import { button, coin, label, panel } from '../widgets';
-import { pieceName, speciesName, stoneName } from './names';
+import { button, ChangeButton, coin, label, panel } from '../widgets';
+import { metalName, pieceName, speciesName, stoneName } from './names';
 
 const PIP: Record<FacetGrade, string> = { perfect: '✓', okay: '≈', rough: '✕' };
 const PIP_CLASS: Record<FacetGrade, string> = { perfect: 'good', okay: 'okay', rough: 'bad' };
@@ -54,8 +55,9 @@ export class SetView implements View {
   private value = h('div', { class: 'value-line' });
   private doneText = h('p', { class: 'bench-done', hidden: true });
   private actions = h('div', { class: 'btn-row actions' });
-  private queueRow = h('div', { class: 'queue-icons' });
+  private change = new ChangeButton('Change piece', () => this.openPieces());
   private gems = new PickDialog('Choose a gem', 'Finished gems you own, dearest first.', 'gem', 'gem-dialog');
+  private pieces = new PickDialog('Choose a piece', 'Everything with room for a gem. ◇ is how many it can still take.', 'piece', 'piece-dialog');
   private hold = new HoldController((ms) => settingStep(this.style, ms));
   private style: SettingStyle = 'prong';
   private gemId: string | null = null;
@@ -97,8 +99,8 @@ export class SetView implements View {
       this.styles.appendChild(b);
     }
     this.picker.addEventListener('click', () => this.openGems());
-    this.side = panel('bench-side set-side side', h('div', { class: 'set-head' }, h('div', { class: 'set-title' }, this.name, this.sub), this.slots), this.picker, this.styles, this.doneText, this.value, this.actions, this.queueRow);
-    this.el = h('section', { class: 'view view-forge view-set' }, this.bench, this.side, this.empty, this.hint, this.gems.el);
+    this.side = panel('bench-side set-side side', h('div', { class: 'set-head' }, h('div', { class: 'set-title' }, this.name, this.sub), this.slots), this.picker, this.styles, this.doneText, this.value, this.actions, this.change.el);
+    this.el = h('section', { class: 'view view-forge view-set' }, this.bench, this.side, this.empty, this.hint, this.gems.el, this.pieces.el);
   }
 
   mount(signal: AbortSignal): void {
@@ -110,6 +112,7 @@ export class SetView implements View {
   unmount(): void {
     this.reset();
     this.gems.close();
+    this.pieces.close();
   }
 
   private reset(): void {
@@ -305,9 +308,9 @@ export class SetView implements View {
       this.value.append(label('Piece sells for'), coin(f.piecePrice(p)));
       this.doneText.hidden = !done;
       clear(this.actions);
-      if (done) this.renderDone(p, slot, list.length);
+      if (done) this.renderDone(p, slot, list);
       else if (!loose.length && !locked) this.renderNoGems();
-      this.renderQueue(p, list, done);
+      this.change.set(done ? 0 : list.length - 1);
     }
     const n = slot.bars.length;
     if (this.hold.phase !== 'holding')
@@ -387,23 +390,14 @@ export class SetView implements View {
     );
   }
 
-  private renderDone(p: Piece, slot: GemSlot, waiting: number): void {
+  private renderDone(p: Piece, slot: GemSlot, list: Piece[]): void {
     const f = this.app.game.forge;
     const gem = f.gemIn(slot)!;
     const change = settingText(slot);
     setText(this.doneText, `${speciesName(gem.species, true)} set ${slot.style === 'prong' ? 'with prongs' : 'flush'}: its price goes ${change.startsWith('−') ? 'down' : 'up'} ${change}.`);
     const more = p.slots.some((s) => !slotDone(s));
-    const on = () => {
-      this.finished = null;
-      this.shown = null;
-      this.hold.reset();
-      this.pieceId = more ? p.id : null;
-      this.lastKey = '';
-      if (more) this.app.game.setActive('set', p.id);
-      this.app.refresh();
-    };
-    if (more) this.actions.append(button('Next slot', { kind: 'gold', onClick: on }));
-    else if (waiting) this.actions.append(button(`Next piece (${waiting})`, { onClick: on }));
+    if (more) this.actions.append(button('Next slot', { kind: 'gold', onClick: () => this.take(p.id) }));
+    else if (list.length) this.actions.append(button(`Next piece (${list.length})`, { cls: 'next-piece', onClick: () => (list.length > 1 ? this.openPieces() : this.take(list[0]!.id)) }));
     this.actions.append(
       button('See it', {
         kind: more ? 'dark' : 'gold',
@@ -414,22 +408,6 @@ export class SetView implements View {
         },
       }),
     );
-  }
-
-  private renderQueue(p: Piece, list: Piece[], done: boolean): void {
-    clear(this.queueRow);
-    this.queueRow.hidden = done || list.length < 2;
-    if (this.queueRow.hidden) return;
-    this.queueRow.append(label('Waiting'));
-    for (const o of list.slice(0, 6)) {
-      const b = h('button', { class: `slot-btn ${o === p ? 'sel' : ''}`, type: 'button', title: pieceName(o), 'aria-label': pieceName(o) }, pieceIcon(o, (s) => this.app.game.forge.gemIn(s), 'sprite icon-1x'));
-      b.addEventListener('click', () => {
-        if (this.hold.phase !== 'idle' || this.shown) return;
-        this.app.game.setActive('set', o.id);
-        this.app.refresh();
-      });
-      this.queueRow.appendChild(b);
-    }
   }
 
   private renderEmpty(): void {
@@ -467,6 +445,40 @@ export class SetView implements View {
         this.app.refresh();
       },
     );
+  }
+
+  private openPieces(): void {
+    if (!this.finished && (this.hold.phase !== 'idle' || this.shown)) return;
+    const f = this.app.game.forge;
+    const on = this.finished ? null : this.piece();
+    this.pieces.open(
+      f.settable().map((p) => {
+        const free = p.slots.filter((s) => !slotDone(s)).length;
+        return {
+          key: p.id,
+          art: pieceIcon(p, (s) => f.gemIn(s), 'sprite shape-icon'),
+          name: ITEM_INFO[p.item].name,
+          corner: `◇${free}`,
+          note: metalName(p.metal, true),
+          label: `${pieceName(p)}, room for ${free} gem${free > 1 ? 's' : ''}`,
+          sel: p === on,
+        };
+      }),
+      (id) => {
+        if (id !== on?.id) this.take(id);
+      },
+    );
+  }
+
+  /** Put a piece on the bench, at its first free slot. */
+  private take(id: string): void {
+    this.finished = null;
+    this.shown = null;
+    this.hold.reset();
+    this.pieceId = null;
+    this.lastKey = '';
+    this.app.game.setActive('set', id);
+    this.app.refresh();
   }
 
   // ---------------------------------------------------------------- frame
