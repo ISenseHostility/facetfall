@@ -72,6 +72,11 @@ export const BALANCE = {
   market: {
     startCoins: 500,
     /**
+     * Sale price of pure metal per cm³. Same order as real prices, squeezed hard so
+     * that iron is still worth smelting.
+     */
+    metal: { iron: 12, copper: 18, cobalt: 32, silver: 70, platinum: 320, gold: 420 },
+    /**
      * Sale price at a 100 score is twice this. Follows rough real per-carat prices
      * (agate ~$2 … diamond ~$5,500, pink diamond ~$100,000), compressed (price ∝ real^0.6) so cheap stones still
      * pay, and scaled so the average stone, weighted by rarity, is worth what it was
@@ -93,7 +98,89 @@ export const BALANCE = {
   },
   collection: {
     pageSize: 12,
+    /** Gems only. Ingots and jewellery take no room. */
     capacity: 48,
+  },
+  /** Raw ore. Volumes are whole mm³ (1 cm³ = 1000 mm³). */
+  ore: {
+    /** Share of the lump that is metal. This is what a grade means. */
+    gradeShare: { S: 0.45, A: 0.35, B: 0.26, C: 0.18, D: 0.11 },
+    /** How often each grade and metal turns up at the merchant's (relative weights). */
+    gradeWeight: { S: 6, A: 16, B: 30, C: 30, D: 18 },
+    metalWeight: { iron: 28, copper: 28, cobalt: 16, silver: 16, gold: 7, platinum: 5 },
+    /** Lump size: min, max and step. */
+    sizeMin: 8_000,
+    sizeMax: 16_000,
+    sizeStep: 500,
+    /** Asking price as a share of what all the metal inside sells for. */
+    priceShare: 0.6,
+    minPrice: 5,
+    /** Lumps on offer. The oldest few make way after every smelt. */
+    stock: 8,
+    turnover: 2,
+  },
+  crush: {
+    /** Hitting an area that is already gravel scatters this share of the metal, up to maxLoss in all. */
+    scatter: 0.02,
+    maxLoss: 0.2,
+  },
+  grind: {
+    /** gravel → grit → sand → dust */
+    passes: 3,
+    /** Path length per pass, in bowl widths. */
+    passWidths: 4,
+    brushRadius: 4.2,
+  },
+  sieve: {
+    /** Counted travel to sift a lot, in sieve widths. */
+    travel: 18,
+    /** Sieve widths per second. Below: dust hardly falls. Above: it flies off. */
+    goodMin: 1.8,
+    goodMax: 5,
+    /** Travel at the wrong speed still counts for this much. */
+    slowFactor: 0.2,
+    hardFactor: 0.6,
+    /** Metal lost per sieve width travelled too hard, and at most. */
+    spillPerWidth: 0.035,
+    maxLoss: 0.45,
+    /** Speed is averaged over this long, so turning round does not read as stopping. */
+    smoothMs: 110,
+  },
+  separate: {
+    /** Share of the metal that the wrong method lets go with the waste. */
+    wrongLoss: 0.75,
+  },
+  smelt: {
+    /** Time to hold the furnace in the green once it gets there. */
+    durationMs: 30_000,
+    /** Steps on the temperature bar and how many of them are green. */
+    steps: 30,
+    zoneSteps: 4,
+    /** Top of the bar. The green starts at the metal's melting point. */
+    maxCelsius: 2200,
+    /** Metal lost per second outside the green. */
+    lossPerSecond: 0.025,
+    /** Heating by a full blast, cooling, and the warmth cooling works against (bar lengths per second). */
+    heat: 0.34,
+    cool: 0.24,
+    ambient: 0.15,
+    /** The air takes this long to build up and die down. */
+    airMs: 240,
+  },
+  cast: {
+    /** Metal in a finished piece sells for more than the same metal in an ingot. */
+    metalFactor: 1.6,
+  },
+  set: {
+    /** Four easy bars, one per prong. */
+    prong: { bars: 4, sweepMs: 1500, steps: 30, zoneSteps: 10, okaySteps: 4, zoneMinStart: 4 },
+    /** One bar, fast, with next to no room. */
+    flush: { bars: 1, sweepMs: 900, steps: 30, zoneSteps: 3, okaySteps: 1, zoneMinStart: 6 },
+    /** What each bar does to the price of the gem in that slot. */
+    effect: {
+      prong: { perfect: 0.06, okay: 0.02, rough: -0.08 },
+      flush: { perfect: 0.6, okay: 0.25, rough: -0.3 },
+    },
   },
 } as const;
 

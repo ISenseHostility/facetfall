@@ -82,13 +82,26 @@ export function rotationFor(shape: Shape, edge: number): number {
   return -Math.PI / 2 - edgeAngle(shape, edge);
 }
 
+/** A timing bar: how fast the marker sweeps, and the zone it has to be released in. */
+export interface BarSpec {
+  sweepMs: number;
+  steps: number;
+  zoneSteps: number;
+  okaySteps: number;
+  zoneMinStart: number;
+}
+
 /** Quantized marker step while a hold lasts `elapsedMs`. Same value draws and scores. */
-export function markerStep(elapsedMs: number): number {
-  const { sweepMs, steps } = BALANCE.cut;
+export function sweepStep(elapsedMs: number, spec: Pick<BarSpec, 'sweepMs' | 'steps'>): number {
+  const { sweepMs, steps } = spec;
   const t = Math.max(0, elapsedMs);
   const u = (t / sweepMs) % 2;
   const pos = u <= 1 ? u : 2 - u;
   return Math.max(0, Math.min(steps - 1, Math.floor(pos * steps)));
+}
+
+export function markerStep(elapsedMs: number): number {
+  return sweepStep(elapsedMs, BALANCE.cut);
 }
 
 /** Steps start..perfectStart-1 are orange (okay), perfectStart..end green (perfect). */
@@ -100,12 +113,17 @@ export interface Zone {
 
 export type FacetGrade = 'perfect' | 'okay' | 'rough';
 
-/** Scoring zone for facet number `facetNo` (0-based) of a stone. Never includes step 0. */
-export function facetZone(seed: number, facetNo: number): Zone {
-  const { steps, zoneSteps, okaySteps, zoneMinStart } = BALANCE.cut;
+/** The scoring zone of a bar, somewhere along it. Never includes step 0. */
+export function zoneIn(spec: BarSpec, ...hash: number[]): Zone {
+  const { steps, zoneSteps, okaySteps, zoneMinStart } = spec;
   const span = steps - zoneSteps - zoneMinStart + 1;
-  const start = zoneMinStart + Math.floor(hashUnit(seed, facetNo, 0xc07) * span);
+  const start = zoneMinStart + Math.floor(hashUnit(...hash) * span);
   return { start, perfectStart: start + okaySteps, end: start + zoneSteps - 1 };
+}
+
+/** Scoring zone for facet number `facetNo` (0-based) of a stone. */
+export function facetZone(seed: number, facetNo: number): Zone {
+  return zoneIn(BALANCE.cut, seed, facetNo, 0xc07);
 }
 
 export function stepGrade(step: number, zone: Zone): FacetGrade {

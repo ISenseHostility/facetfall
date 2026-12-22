@@ -81,19 +81,120 @@ export interface Stone {
   shell: { variant: number; removed: number[] };
   cut: { shape: Shape | null; facets: FacetResult[] };
   polish: PolishState;
-  /** For finished player stones: pending decision or kept in the collection. */
-  disposition: 'pending' | 'kept' | null;
+  /** For finished player stones: pending decision, kept in the collection, or set in a piece of jewellery. */
+  disposition: 'pending' | 'kept' | 'set' | null;
   listedAt: number | null;
   boughtFor: number | null;
 }
 
+// ---------------------------------------------------------------- metal
+
+/** Order of the art atlases' rows (see art-src/metals.py). */
+export const METALS = ['copper', 'iron', 'cobalt', 'silver', 'platinum', 'gold'] as const;
+export type Metal = (typeof METALS)[number];
+
+/** Share of metal in the rock, best first. */
+export const ORE_GRADES = ['S', 'A', 'B', 'C', 'D'] as const;
+export type OreGrade = (typeof ORE_GRADES)[number];
+
+/** Panning, magnetic separation, froth flotation. */
+export const METHODS = ['pan', 'magnet', 'froth'] as const;
+export type Method = (typeof METHODS)[number];
+
+/**
+ * raw          as bought, waiting for the hammer (some areas may be gravel already)
+ * gravel       crushed, waiting for the mortar
+ * dust         ground to rock dust and ore dust, waiting for the sieve
+ * sifted       sieved, waiting for the right separation method
+ * concentrate  separated, waiting for the furnace
+ * Smelting turns the lot into metal in the crucible, and the lot is gone.
+ */
+export const ORE_STAGES = ['raw', 'gravel', 'dust', 'sifted', 'concentrate'] as const;
+export type OreStage = (typeof ORE_STAGES)[number];
+
+/** Steps where metal can be lost. Grinding only takes effort. */
+export type LossStep = 'crush' | 'sieve' | 'separate' | 'smelt';
+
+export interface SmeltState {
+  /** Furnace temperature and air flow, both 0..1. */
+  temp: number;
+  air: number;
+  /** The clock starts when the temperature first reaches the green zone. */
+  lit: boolean;
+  /** Time on the clock, and how much of it was outside the green zone (ms). */
+  ms: number;
+  outMs: number;
+}
+
+export interface OreLot {
+  id: string;
+  serial: number;
+  seed: number;
+  metal: Metal;
+  grade: OreGrade;
+  owner: Owner;
+  stage: OreStage;
+  createdAt: number;
+  boughtFor: number | null;
+  /** All volumes are whole mm³. `size` is the lump, `metalIn` the metal its grade puts in it. */
+  size: number;
+  metalIn: number;
+  lost: Record<LossStep, number>;
+  crush: { variant: number; removed: number[] };
+  grind: { passes: number; progress: number; coverage: string };
+  /** Sieve travel that counted, and dust shaken off, both in sieve widths. */
+  sieve: { progress: number; spill: number };
+  method: Method | null;
+  smelt: SmeltState;
+}
+
+export interface Ingot {
+  id: string;
+  serial: number;
+  metal: Metal;
+  volume: number;
+  createdAt: number;
+}
+
+export const ITEMS = [
+  'charm', 'band', 'ring', 'earrings', 'pendant', 'trilogy', 'brooch',
+  'chain', 'bracelet', 'necklace', 'armband', 'crown',
+] as const;
+export type Item = (typeof ITEMS)[number];
+
+export type SettingStyle = 'prong' | 'flush';
+
+/** One gem slot of a piece. The gem is locked in with the first bar. */
+export interface GemSlot {
+  stoneId: string | null;
+  style: SettingStyle | null;
+  /** One result per bar: 4 for prongs, 1 for flush. */
+  bars: ('perfect' | 'okay' | 'rough')[];
+}
+
+export interface Piece {
+  id: string;
+  serial: number;
+  seed: number;
+  metal: Metal;
+  item: Item;
+  volume: number;
+  createdAt: number;
+  slots: GemSlot[];
+}
+
 export interface LedgerEntry {
   kind: 'sell' | 'buy';
+  /** Id of the gem, ore, ingot or piece. */
   stoneId: string;
   coins: number;
   balance: number;
   at: number;
 }
+
+/** What lies on each bench. `cast` holds a metal, the others an id. */
+export const ACTIVE_KEYS = ['smash', 'cut', 'polish', 'collection', 'crush', 'grind', 'sieve', 'separate', 'smelt', 'cast', 'set'] as const;
+export type ActiveKey = (typeof ACTIVE_KEYS)[number];
 
 export interface SaveData {
   version: number;
@@ -101,8 +202,14 @@ export interface SaveData {
   serial: number;
   rng: number;
   stones: Record<string, Stone>;
-  active: { smash: string | null; cut: string | null; polish: string | null; collection: string | null };
-  stats: { totalTaps: number; extracted: number; sold: number; bought: number };
+  /** Ore at the merchant's and in the workshop. */
+  ores: Record<string, OreLot>;
+  /** Molten metal waiting to be cast, mm³. */
+  crucible: Record<Metal, number>;
+  ingots: Record<string, Ingot>;
+  pieces: Record<string, Piece>;
+  active: Record<ActiveKey, string | null>;
+  stats: { totalTaps: number; extracted: number; sold: number; bought: number; smelted: number; cast: number };
   settings: { sound: boolean };
   ledger: LedgerEntry[];
 }

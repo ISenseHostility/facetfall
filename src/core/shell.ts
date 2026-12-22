@@ -2,6 +2,7 @@ import { BALANCE } from './balance';
 import { decodeMask, type Mask } from './masks';
 import { hash32, mulberry32 } from './rng';
 import { ROUGH, SHELLS } from '../generated/masks';
+import { ORE_MASKS } from '../generated/metals';
 import type { Species } from './types';
 
 /**
@@ -27,6 +28,13 @@ export function gemMask(species: Species): Mask {
   return decodeMask(ROUGH[species]!);
 }
 
+/** Raw ore comes in a few shapes, broken up the same way as a shell. */
+export const ORE_VARIANTS = ORE_MASKS.length;
+
+export function oreMask(variant: number): Mask {
+  return decodeMask(ORE_MASKS[variant % ORE_MASKS.length]!);
+}
+
 const N4 = [
   [1, 0],
   [-1, 0],
@@ -37,14 +45,27 @@ const N4 = [
 const layoutCache = new Map<string, ShellLayout>();
 
 export function buildShell(seed: number, variant: number): ShellLayout {
-  const key = `${seed}:${variant}`;
+  return cachedPatches(`${seed}:${variant}`, shellMask(variant), variant, hash32(seed, variant, 0x5e11));
+}
+
+/** The areas a lump of ore breaks into, one per hammer blow. */
+export function buildOre(seed: number, variant: number): ShellLayout {
+  return cachedPatches(`ore:${seed}:${variant}`, oreMask(variant), variant, hash32(seed, variant, 0x0e1d));
+}
+
+function cachedPatches(key: string, m: Mask, variant: number, rngSeed: number): ShellLayout {
   const hit = layoutCache.get(key);
   if (hit) return hit;
-  const m = shellMask(variant);
+  const layout = splitIntoPatches(m, variant, rngSeed);
+  layoutCache.set(key, layout);
+  return layout;
+}
+
+function splitIntoPatches(m: Mask, variant: number, rngSeed: number): ShellLayout {
   const { w, h } = m;
   const pix: number[] = [];
   for (let i = 0; i < w * h; i++) if (m.data[i]) pix.push(i);
-  const rng = mulberry32(hash32(seed, variant, 0x5e11));
+  const rng = mulberry32(rngSeed);
   const k = BALANCE.smash.patchTarget;
 
   // k-means++ style seeding, then Lloyd relaxation for compact, even patches.
@@ -189,9 +210,7 @@ export function buildShell(seed: number, variant: number): ShellLayout {
   }
   const area = new Array<number>(remap.size).fill(0);
   for (let i = 0; i < w * h; i++) if (patch[i]! >= 0) area[patch[i]!]! += 1;
-  const layout: ShellLayout = { w, h, variant, patch, count: remap.size, area };
-  layoutCache.set(key, layout);
-  return layout;
+  return { w, h, variant, patch, count: remap.size, area };
 }
 
 function bestNeighbour(comp: number[], label: Int16Array, w: number, h: number, self: number): number {
@@ -243,11 +262,12 @@ export type StrikeTarget = { kind: 'rock'; patch: number } | { kind: 'gem' } | {
 
 /**
  * Classify a press from what is visible right now (before the strike lands):
- * intact shell -> rock, else opaque rough gem pixel -> gem, else empty.
+ * intact shell -> rock, else opaque rough gem pixel -> gem, else empty. Ore has no
+ * gem in it (null).
  */
 export function classify(
   layout: ShellLayout,
-  gem: Mask,
+  gem: Mask | null,
   removed: ReadonlySet<number>,
   x: number,
   y: number,
@@ -257,7 +277,7 @@ export function classify(
   const i = y * layout.w + x;
   const p = layout.patch[i]!;
   if (p >= 0 && !removed.has(p)) return { kind: 'rock', patch: p };
-  if (gem.data[i]) return { kind: 'gem' };
+  if (gem?.data[i]) return { kind: 'gem' };
   return { kind: 'empty' };
 }
 

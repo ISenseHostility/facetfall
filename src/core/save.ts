@@ -1,5 +1,9 @@
 import { BALANCE } from './balance';
-import { SHAPES, SPECIES, type SaveData, type Stone } from './types';
+import { barsFor } from './setting';
+import {
+  ACTIVE_KEYS, ITEMS, METALS, METHODS, ORE_GRADES, ORE_STAGES, SHAPES, SPECIES,
+  type ActiveKey, type Ingot, type Metal, type OreLot, type Piece, type SaveData, type Stone,
+} from './types';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -8,7 +12,10 @@ export interface StorageLike {
 }
 
 export const SAVE_KEY = 'facetfall.save';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
+
+const noActive = (): Record<ActiveKey, null> => Object.fromEntries(ACTIVE_KEYS.map((k) => [k, null])) as Record<ActiveKey, null>;
+const emptyCrucible = (): Record<Metal, number> => Object.fromEntries(METALS.map((m) => [m, 0])) as Record<Metal, number>;
 
 export function freshSave(seed: number): SaveData {
   return {
@@ -17,8 +24,12 @@ export function freshSave(seed: number): SaveData {
     serial: 0,
     rng: seed | 0,
     stones: {},
-    active: { smash: null, cut: null, polish: null, collection: null },
-    stats: { totalTaps: 0, extracted: 0, sold: 0, bought: 0 },
+    ores: {},
+    crucible: emptyCrucible(),
+    ingots: {},
+    pieces: {},
+    active: noActive(),
+    stats: { totalTaps: 0, extracted: 0, sold: 0, bought: 0, smelted: 0, cast: 0 },
     settings: { sound: true },
     ledger: [],
   };
@@ -48,8 +59,43 @@ function validStone(s: unknown): s is Stone {
   const p = s.polish;
   if (!isObj(p) || !isNum(p.pad) || !isNum(p.passes) || !isNum(p.progress) || !isNum(p.regressions)) return false;
   if (!isStr(p.coverage)) return false;
-  if (!(s.disposition === null || s.disposition === 'pending' || s.disposition === 'kept')) return false;
+  if (!(s.disposition === null || s.disposition === 'pending' || s.disposition === 'kept' || s.disposition === 'set')) return false;
   return true;
+}
+
+const isOneOf = (list: readonly string[], v: unknown): boolean => isStr(v) && list.includes(v);
+/** A volume: whole mm³. */
+const isVolume = (v: unknown): v is number => isNum(v) && Number.isInteger(v) && v >= 0;
+
+function validLot(l: unknown): l is OreLot {
+  if (!isObj(l) || !isStr(l.id) || !isNum(l.serial) || !isNum(l.seed)) return false;
+  if (!isOneOf(METALS, l.metal) || !isOneOf(ORE_GRADES, l.grade) || !isOneOf(ORE_STAGES, l.stage)) return false;
+  if (l.owner !== 'player' && l.owner !== 'merchant') return false;
+  if (!isVolume(l.size) || !isVolume(l.metalIn)) return false;
+  const lost = l.lost;
+  if (!isObj(lost) || !['crush', 'sieve', 'separate', 'smelt'].every((k) => isNum(lost[k]) && (lost[k] as number) >= 0)) return false;
+  if (!isObj(l.crush) || !isNum(l.crush.variant) || !Array.isArray(l.crush.removed) || !l.crush.removed.every(isNum)) return false;
+  if (!isObj(l.grind) || !isNum(l.grind.passes) || !isNum(l.grind.progress) || !isStr(l.grind.coverage)) return false;
+  if (!isObj(l.sieve) || !isNum(l.sieve.progress) || !isNum(l.sieve.spill)) return false;
+  if (!(l.method === null || isOneOf(METHODS, l.method))) return false;
+  const s = l.smelt;
+  return isObj(s) && isNum(s.temp) && isNum(s.air) && typeof s.lit === 'boolean' && isNum(s.ms) && isNum(s.outMs);
+}
+
+function validIngot(i: unknown): i is Ingot {
+  return isObj(i) && isStr(i.id) && isNum(i.serial) && isOneOf(METALS, i.metal) && isVolume(i.volume) && i.volume > 0;
+}
+
+function validPiece(p: unknown, stones: Record<string, unknown>): p is Piece {
+  if (!isObj(p) || !isStr(p.id) || !isNum(p.serial) || !isNum(p.seed)) return false;
+  if (!isOneOf(METALS, p.metal) || !isOneOf(ITEMS, p.item) || !isVolume(p.volume) || !Array.isArray(p.slots)) return false;
+  return p.slots.every((s) => {
+    if (!isObj(s) || !Array.isArray(s.bars) || !s.bars.every((b) => isOneOf(['perfect', 'okay', 'rough'], b))) return false;
+    if (s.stoneId === null) return s.style === null && s.bars.length === 0;
+    if (s.style !== 'prong' && s.style !== 'flush') return false;
+    const stone = isStr(s.stoneId) ? stones[s.stoneId] : undefined;
+    return isObj(stone) && stone.disposition === 'set' && s.bars.length > 0 && s.bars.length <= barsFor(s.style);
+  });
 }
 
 export function validateSave(x: unknown): x is SaveData {
@@ -58,14 +104,28 @@ export function validateSave(x: unknown): x is SaveData {
   if (!isNum(x.coins) || x.coins < 0 || !isNum(x.serial) || !isNum(x.rng)) return false;
   if (!isObj(x.stones)) return false;
   for (const [id, s] of Object.entries(x.stones)) if (!validStone(s) || s.id !== id) return false;
+  const stones = x.stones;
+  const all = (rec: unknown, ok: (v: unknown) => boolean): boolean =>
+    isObj(rec) && Object.entries(rec).every(([id, v]) => ok(v) && (v as { id: string }).id === id);
+  if (!all(x.ores, validLot) || !all(x.ingots, validIngot) || !all(x.pieces, (p) => validPiece(p, stones))) return false;
+  const pot = x.crucible;
+  if (!isObj(pot) || !METALS.every((m) => isVolume(pot[m]))) return false;
   if (!isObj(x.active) || !isObj(x.stats) || !isObj(x.settings) || !Array.isArray(x.ledger)) return false;
   return true;
 }
 
-/** Upgrade older saves in place. v1 is the first shipped format. */
+/** Upgrade older saves in place. v1 is the first shipped format; v2 adds ore, metal and jewellery. */
 export function migrate(raw: unknown): unknown {
   if (!isObj(raw)) return raw;
-  // Future versions: if (raw.version === 1) { ...; raw.version = 2; }
+  if (raw.version === 1) {
+    raw.ores = {};
+    raw.crucible = emptyCrucible();
+    raw.ingots = {};
+    raw.pieces = {};
+    if (isObj(raw.active)) raw.active = { ...noActive(), ...raw.active };
+    if (isObj(raw.stats)) raw.stats = { smelted: 0, cast: 0, ...raw.stats };
+    raw.version = 2;
+  }
   return raw;
 }
 

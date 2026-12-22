@@ -6,8 +6,9 @@ import { buildShell, classify, gemMask, SHELL_VARIANTS, type StrikeTarget } from
 import { facetGrade, facetOutcome, facetPenalty, facetZone, finishedMask, SHAPE_INFO } from './cut';
 import { canRub, decodeCoverage, encodeCoverage, isComplete, newPolish, padOutcome, stampCoverage, type PadOutcome, type Pt } from './polish';
 import { buyPrice, sellPrice } from './market';
+import { Forge } from './forge';
 import { freshSave, loadSave, SAVE_KEY, writeSave, type StorageLike } from './save';
-import { SHAPES, SPECIES, type DamageStage, type FacetResult, type SaveData, type Shape, type Species, type Stone } from './types';
+import { SHAPES, SPECIES, type ActiveKey, type DamageStage, type FacetResult, type SaveData, type Shape, type Species, type Stone } from './types';
 
 export interface Clock {
   /** Monotonic milliseconds (performance.now / event.timeStamp). */
@@ -49,6 +50,8 @@ export class Game {
   readonly notice: string | null;
   private readonly storage: StorageLike;
   readonly clock: Clock;
+  /** Ore, metal and jewellery. */
+  readonly forge: Forge;
   private listeners = new Set<() => void>();
   private dirty = false;
   saves = 0;
@@ -59,7 +62,18 @@ export class Game {
     const loaded = loadSave(opts.storage, opts.seed ?? 1);
     this.state = loaded.data;
     this.notice = loaded.notice;
+    this.forge = new Forge({
+      state: () => this.state,
+      wall: () => this.clock.wall(),
+      random: () => this.random(),
+      newId: (prefix) => this.newId(prefix),
+      commit: () => this.commit(),
+      markDirty: () => this.markDirty(),
+      emit: () => this.emit(),
+      log: (kind, id, coins) => this.log(kind, id, coins),
+    });
     this.restock();
+    this.forge.restockOre();
     this.persist();
   }
 
@@ -113,6 +127,7 @@ export class Game {
     this.state = freshSave(seed);
     this.mining.clear();
     this.restock();
+    this.forge.restockOre();
     this.commit();
   }
 
@@ -148,7 +163,7 @@ export class Game {
     return chosen ?? q[0] ?? null;
   }
 
-  setActive(view: WorkView | 'collection', id: string | null): void {
+  setActive(view: ActiveKey, id: string | null): void {
     if (this.state.active[view] === id) return;
     this.state.active[view] = id;
     this.commit();
@@ -404,6 +419,7 @@ export class Game {
     const stone = this.stone(id);
     if (!stone || stone.owner !== 'player')
       return { ok: false, reason: 'not-owned', message: 'You do not own that gem.' };
+    if (stone.disposition === 'set') return { ok: false, reason: 'set', message: 'That gem is set. Sell the piece it is in.' };
     if (stone.stage !== 'finished' || (stone.disposition !== 'pending' && stone.disposition !== 'kept'))
       return { ok: false, reason: 'unfinished', message: 'Only finished gems can be sold.' };
     const coins = sellPrice(stone.species, scoreOf(stone));
