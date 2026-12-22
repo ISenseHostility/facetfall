@@ -9,10 +9,11 @@ import { BOWL_MASK } from '../core/grind';
 import { decodeCoverage } from '../core/polish';
 import { hashUnit, mulberry32 } from '../core/rng';
 import { buildOre, oreMask } from '../core/shell';
+import { clawsOn, emptySeat, fitGem, type GemFit } from '../core/mount';
 import { settingFactor, slotDone } from '../core/setting';
 import { BALANCE } from '../core/balance';
-import type { GemSlot, Item, Metal, OreLot, Piece, SettingStyle, Shape, Species, Stone } from '../core/types';
-import { HOST_PALETTES, ITEM_SLOTS, METAL_PALETTES, VEIN_PALETTES } from '../generated/metals';
+import type { GemSlot, Item, Metal, OreLot, Piece, SettingStyle, Shape, Stone } from '../core/types';
+import { HOST_PALETTES, ITEM_SLOTS, METAL_PALETTES, VEIN_PALETTES, type SlotSpot } from '../generated/metals';
 import { BAYER, blit, finishedArt, get, mix, put, scale, type Px } from './art';
 import { hexRgb, palette, pixelCanvas, pixels, type RGB } from './assets';
 
@@ -29,7 +30,6 @@ export const veinPal = ramps(VEIN_PALETTES);
 export const metalPal = ramps(METAL_PALETTES);
 
 const luma = (c: RGB): number => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
-const rgb = (c: RGB): string => `rgb(${c.join(',')})`;
 
 /** Share of metal in the material on a bench right now, for its colour. */
 export function richness(lot: OreLot): number {
@@ -263,15 +263,16 @@ export function lotIcon(lot: OreLot, cls = 'sprite'): HTMLCanvasElement {
 
 // ------------------------------------------------------------------ jewellery
 
-const smallGems = new Map<string, ImageData>();
+const smallGems = new Map<string, { fit: GemFit; art: ImageData }>();
 
-/** A finished gem `d` pixels across, in its own cut and colours. */
-export function smallGem(species: Species, shape: Shape, d: number): ImageData {
-  const key = `${species}:${shape}:${d}`;
+/** A finished gem as it sits in a slot: its own outline, flaws included, in its own colours. */
+function smallGem(gem: Stone, shape: Shape, at: SlotSpot): { fit: GemFit; art: ImageData } {
+  const key = `${gem.species}:${shape}:${at.x}:${at.y}:${at.d}:${gem.cut.facets.map((f) => (f.green ? '' : `${f.edge}/${f.step}/${f.tilt.toFixed(3)}`)).join(',')}`;
   const hit = smallGems.get(key);
   if (hit) return hit;
-  const src = pixels(`gem_${shape}_${species}`);
-  const pal = palette(species);
+  const fit = fitGem(shape, gem.cut.facets, at);
+  const src = pixels(`gem_${shape}_${gem.species}`);
+  const pal = palette(gem.species);
   let x0 = 32;
   let y0 = 32;
   let x1 = 0;
@@ -283,69 +284,139 @@ export function smallGem(species: Species, shape: Shape, d: number): ImageData {
       y0 = Math.min(y0, i >> 5);
       y1 = Math.max(y1, i >> 5);
     }
-  // leave its own outline out: the seat has one
-  x0++;
-  y0++;
-  x1--;
-  y1--;
-  const k = Math.max(x1 - x0 + 1, y1 - y0 + 1) / d;
-  const ox = (x0 + x1 + 1) / 2 - (d * k) / 2;
-  const oy = (y0 + y1 + 1) / 2 - (d * k) / 2;
-  const out = new ImageData(d, d);
-  for (let y = 0; y < d; y++)
-    for (let x = 0; x < d; x++) {
+  // the icon has a dark outline of one pixel, which is not part of the stone
+  const kx = (x1 - x0 - 1) / fit.w;
+  const ky = (y1 - y0 - 1) / fit.h;
+  const dark = pal[0]!;
+  const art = new ImageData(fit.w, fit.h);
+  for (let y = 0; y < fit.h; y++)
+    for (let x = 0; x < fit.w; x++) {
+      if (!fit.mask[y * fit.w + x]) continue;
       let n = 0;
-      let all = 0;
       const sum = [0, 0, 0];
-      for (let v = 0.25; v < 1; v += 0.5)
-        for (let u = 0.25; u < 1; u += 0.5) {
-          all++;
-          const sx = Math.floor(ox + (x + u) * k);
-          const sy = Math.floor(oy + (y + v) * k);
-          if (sx < x0 || sy < y0 || sx > x1 || sy > y1) continue;
-          const i = sy * 32 + sx;
-          if (!src.data[i * 4 + 3]) continue;
+      for (let v = 0.125; v < 1; v += 0.25)
+        for (let u = 0.125; u < 1; u += 0.25) {
+          const i = Math.floor(y0 + 1 + (y + v) * ky) * 32 + Math.floor(x0 + 1 + (x + u) * kx);
+          const c = get(src, i);
+          if (!src.data[i * 4 + 3] || (c[0] === dark[0] && c[1] === dark[1] && c[2] === dark[2])) continue;
           n++;
-          for (let ch = 0; ch < 3; ch++) sum[ch]! += src.data[i * 4 + ch]!;
+          for (let ch = 0; ch < 3; ch++) sum[ch]! += c[ch]!;
         }
-      if (n * 2 < all) continue;
       // back to the gem's own tones, so small gems stay crisp
-      const c: RGB = [sum[0]! / n, sum[1]! / n, sum[2]! / n];
       let best = pal[1]!;
       let bd = Infinity;
-      for (const p of pal.slice(1)) {
-        const dd = (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2;
-        if (dd < bd) {
-          bd = dd;
-          best = p;
+      if (n)
+        for (const p of pal.slice(1)) {
+          const dd = (p[0] - sum[0]! / n) ** 2 + (p[1] - sum[1]! / n) ** 2 + (p[2] - sum[2]! / n) ** 2;
+          if (dd < bd) {
+            bd = dd;
+            best = p;
+          }
         }
-      }
-      put(out, y * d + x, best);
+      put(art, y * fit.w + x, best);
     }
-  smallGems.set(key, out);
-  return out;
+  if (smallGems.size > 200) smallGems.clear();
+  const made = { fit, art };
+  smallGems.set(key, made);
+  return made;
 }
 
 type GemOf = (slot: GemSlot) => Stone | null;
 
+/** The metal around a gem and the gem itself, over the casting in `out` (32x32). `cast` is the bare casting. */
+function drawMount(out: ImageData, cast: ImageData, pal: RGB[], at: SlotSpot, slot: GemSlot | undefined, gem: Stone | null): void {
+  const set = slot && gem?.cut.shape ? smallGem(gem, gem.cut.shape, at) : null;
+  const g = set?.fit ?? emptySeat(at);
+  const claws = set && slot!.style === 'prong';
+  const rim = claws ? 0 : at.rim;
+  const dot = (x: number, y: number, c: RGB) => {
+    if (x >= 0 && y >= 0 && x < 32 && y < 32) put(out, y * 32 + x, c);
+  };
+  // 0 is the gem, 1..rim the metal around it, rim + 1 the dark outline
+  const reach = rim + 1;
+  const far = new Map<number, number>();
+  for (let y = 0; y < g.h; y++)
+    for (let x = 0; x < g.w; x++) {
+      if (!g.mask[y * g.w + x]) continue;
+      for (let v = -reach; v <= reach; v++)
+        for (let u = -reach; u <= reach; u++) {
+          const d = Math.ceil(Math.hypot(u, v) - 0.45);
+          if (d > reach) continue;
+          const k = (g.y + y + v + 8) * 64 + g.x + x + u + 8;
+          if (d < (far.get(k) ?? 99)) far.set(k, d);
+        }
+    }
+  const cx = g.x + (g.w - 1) / 2;
+  const cy = g.y + (g.h - 1) / 2;
+  const at2 = (k: number): [number, number] => [(k % 64) - 8, Math.floor(k / 64) - 8];
+  if (at.at === 'top') {
+    // the link the gem hangs from, down to where its outline starts
+    for (let y = at.y - rim - 1; y < g.y + g.h; y++) {
+      const mid = [Math.floor(at.x), Math.ceil(at.x)];
+      if (mid.some((x) => (far.get((y + 8) * 64 + x + 8) ?? 99) <= rim)) break;
+      for (const x of [mid[0]! - 1, mid[1]! + 1]) if (!out.data[(y * 32 + x) * 4 + 3]) dot(x, y, pal[0]!);
+      mid.forEach((x, i) => far.delete((y + 8) * 64 + x + 8) && dot(x, y, pal[i ? 2 : 4]!));
+    }
+  }
+  for (const [k, d] of far) {
+    const [x, y] = at2(k);
+    if (d === reach) dot(x, y, pal[0]!);
+    else if (d > 0) dot(x, y, pal[x - cx + (y - cy) < 0 ? (d === 1 && rim > 1 ? 3 : 4) : d === 1 && rim > 1 ? 1 : 2]!);
+    else if (set) dot(x, y, get(set.art, (y - g.y) * g.w + x - g.x));
+    else {
+      // an empty seat: the light reaches its far wall, so it reads as hollow
+      const q = (o: number) => Math.hypot(x - cx + g.w * o, y - cy + g.w * o) / g.w;
+      dot(x, y, pal[g.w >= 9 && q(0.22) > 0.6 ? 2 : q(0.16) > 0.44 ? 1 : 0]!);
+    }
+  }
+  if (!claws) return;
+  const onGem = (x: number, y: number) => x >= g.x && y >= g.y && x < g.x + g.w && y < g.y + g.h && !!g.mask[(y - g.y) * g.w + x - g.x];
+  const metal = new Map<number, RGB>();
+  const bend = (x: number, y: number, tone: number) => metal.set(y * 32 + x, pal[tone]!);
+  // the bigger the gem, the sturdier the claw: a line, a block, a block that reaches over the stone
+  const size = at.d >= 14 ? 2 : at.d >= 10 ? 1 : 0;
+  const all = clawsOn(g);
+  all.slice(0, slot!.bars.length).forEach((c, n) => {
+    const ox = c.x + c.sx;
+    const oy = c.y + c.sy;
+    if (at.at === 'bottom' && c.sy > 0) {
+      // its foot stands on the band, if that is right below
+      let y = oy;
+      while (y < oy + 4 && !cast.data[(y * 32 + ox) * 4 + 3]) y++;
+      if (y < oy + 4) while (--y > oy) bend(ox, y, 3);
+    }
+    bend(ox, oy, c.sx + c.sy > 0 ? 3 : 4);
+    if (size > 0) {
+      bend(ox, c.y, 4);
+      bend(c.x, oy, 4);
+    }
+    // near the point of a drop there is no room to reach over
+    if (size > 1 && Math.abs(c.x - all[n ^ 1]!.x) > 6) bend(c.x - c.sx, c.y - c.sy, 5);
+    bend(c.x, c.y, 5);
+  });
+  // a dark line around the claws, and their shadow on the gem
+  for (const k of metal.keys())
+    for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const x = (k % 32) + u;
+      const y = (k >> 5) + v;
+      if (x < 0 || y < 0 || x > 31 || y > 31 || metal.has(y * 32 + x)) continue;
+      if (!onGem(x, y)) dot(x, y, pal[0]!);
+      else if (size > 1) dot(x, y, scale(get(set.art, (y - g.y) * g.w + x - g.x), 0.6));
+    }
+  for (const [k, c] of metal) put(out, k, c);
+}
+
 /** A piece with its gems in place, in its 32x32 frame at (0, 0). */
 export function drawPiece(ctx: CanvasRenderingContext2D, piece: Pick<Piece, 'metal' | 'item' | 'slots'>, gemIn: GemOf): void {
-  blit(ctx, pixels(`cast_${piece.item}_${piece.metal}`), 0, 0);
-  const pal = metalPal(piece.metal);
-  ITEM_SLOTS[piece.item]!.forEach((at, n) => {
+  const cast = pixels(`cast_${piece.item}_${piece.metal}`);
+  const out = new ImageData(new Uint8ClampedArray(cast.data), cast.width, cast.height);
+  const spots = ITEM_SLOTS[piece.item]!;
+  // the middle gem goes in last: it is the big one, and lies over its neighbours
+  for (let n = spots.length - 1; n >= 0; n--) {
     const slot = piece.slots[n];
-    const gem = slot ? gemIn(slot) : null;
-    if (!slot || !gem?.cut.shape) return;
-    const d = at.d - 2;
-    const x = at.x - (d >> 1);
-    const y = at.y - (d >> 1);
-    blit(ctx, smallGem(gem.species, gem.cut.shape, d), x, y);
-    if (slot.style === 'prong') {
-      ctx.fillStyle = rgb(pal[5]!);
-      const claws = [[x, y], [x + d - 1, y], [x + d - 1, y + d - 1], [x, y + d - 1]] as const;
-      claws.slice(0, slot.bars.length).forEach(([cx, cy]) => ctx.fillRect(cx, cy, 1, 1));
-    }
-  });
+    drawMount(out, cast, metalPal(piece.metal), spots[n]!, slot, slot ? gemIn(slot) : null);
+  }
+  blit(ctx, out, 0, 0);
 }
 
 export function pieceIcon(piece: Pick<Piece, 'metal' | 'item' | 'slots'>, gemIn: GemOf, cls = 'sprite'): HTMLCanvasElement {
@@ -357,7 +428,8 @@ export function pieceIcon(piece: Pick<Piece, 'metal' | 'item' | 'slots'>, gemIn:
 /** An item as it would come out of the mould, or an ingot. */
 export function castIcon(metal: Metal, what: Item | 'ingot', cls = 'sprite'): HTMLCanvasElement {
   const c = pixelCanvas(32, 32, cls);
-  blit(c.getContext('2d')!, pixels(`cast_${what}_${metal}`), 0, 0);
+  if (what === 'ingot') blit(c.getContext('2d')!, pixels(`cast_ingot_${metal}`), 0, 0);
+  else drawPiece(c.getContext('2d')!, { metal, item: what, slots: [] }, () => null);
   return c;
 }
 
@@ -367,8 +439,8 @@ export function castIcon(metal: Metal, what: Item | 'ingot', cls = 'sprite'): HT
 export const SEAT = 48;
 const SEAT_OX = 8;
 
-/** Where the four prongs stand, clockwise from the top left. */
-const CLAWS = [-0.75, -0.25, 0.25, 0.75].map((a) => a * Math.PI);
+/** Where the four prongs stand, clockwise from the top left: towards the corners of the gem, as on the finished piece. */
+const CLAWS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
 
 export interface SeatOpts {
   metal: Metal;
@@ -381,6 +453,20 @@ export interface SeatOpts {
 
 /** Width of a flush rim around the gem. */
 const RIM = 8;
+
+/** Middle and size of the gem in the close-up. */
+function bounds(inGem: (x: number, y: number) => boolean): [number, number, number, number] {
+  let [x0, y0, x1, y1] = [SEAT, SEAT, 0, 0];
+  for (let y = 0; y < SEAT; y++)
+    for (let x = 0; x < SEAT; x++) {
+      if (!inGem(x, y)) continue;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+  return [(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0 + 1, y1 - y0 + 1];
+}
 
 /** One gem slot up close: the seat, the gem, and its prongs or rim. */
 export function renderSeat(o: SeatOpts): ImageData {
@@ -440,20 +526,21 @@ export function renderSeat(o: SeatOpts): ImageData {
       put(out, i, col);
     }
   if (o.style === 'prong') {
-    CLAWS.forEach((a, k) => {
+    const [bx, by, bw, bh] = bounds(inGem);
+    CLAWS.forEach(([sx, sy], k) => {
       const grade = o.bars[k];
+      const ex = (sx * bw) / Math.hypot(bw, bh);
+      const ey = (sy * bh) / Math.hypot(bw, bh);
       // walk outwards until the gem ends: that is where the claw stands
       let r = 4;
-      while (r < 22 && inGem(Math.round(c0 + Math.cos(a) * r), Math.round(c0 + Math.sin(a) * r))) r++;
+      while (r < 22 && inGem(Math.round(bx + ex * r), Math.round(by + ey * r))) r++;
       const lean = grade === 'rough' ? 0.24 : grade === 'okay' ? 0.08 : 0;
-      const from = grade ? r - 4 : r + 0.5;
+      const from = grade ? r - 3 : r + 0.5;
       const to = r + 4;
-      const ex = Math.cos(a);
-      const ey = Math.sin(a);
       const px: [number, number, number][] = [];
       for (let q = from; q <= to; q += 0.5) {
         const bend = lean * (to - q);
-        for (let s = -1; s <= 1; s += 0.5) px.push([Math.round(c0 + ex * q - ey * (s + bend)), Math.round(c0 + ey * q + ex * (s + bend)), q]);
+        for (let s = -1; s <= 1; s += 0.5) px.push([Math.round(bx + ex * q - ey * (s + bend)), Math.round(by + ey * q + ex * (s + bend)), q]);
       }
       const on = new Set(px.map(([x, y]) => y * SEAT + x));
       for (const i of on)

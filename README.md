@@ -175,6 +175,9 @@ first bar locks the gem and the setting. There are no retries.
 Prongs are the safe +24%. Flush is the gamble that pays: with ordinary timing it adds more on average,
 misses included.
 
+A finished piece shows the gem in its own cut, missed facets included. A flush gem has a rim of metal that
+follows its outline; prongs are four claws at its corners, and appear one by one as you bend them.
+
 ## Balance settings
 
 Every tunable number is in [`src/core/balance.ts`](src/core/balance.ts):
@@ -238,8 +241,9 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
   - the grit pads
   - pixel masks that match the PNGs exactly, so hit tests use the same pixels you see
 - `art-src/metals.py` draws everything for the forge: raw ore (`ores.png`, one outline per lump
-  shape), the pieces (`castings.png`, one cell per metal and piece), the tools of every bench, their
-  icons and two backgrounds. Gravel, dust, molten metal and set gems are drawn by the game itself.
+  shape), the pieces without their gem seats (`castings.png`, one cell per metal and piece), the tools of every bench, their
+  icons and two backgrounds. Gravel, dust, molten metal and set gems,
+  with the metal around them, are drawn by the game itself. Where a gem goes, and how big, is `SLOTS`.
 - `art-src/signs.py` draws the workshop sign (board, chain and hook) and the icon of the Lapidary tab.
 - The script checks that every rough fits inside every shell and holds every cut, and that each
   cut's outline is the same for all species.
@@ -251,7 +255,7 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
 
 ```sh
 npm run typecheck  # strict TypeScript
-npm test           # Vitest: rules, saves, assets (134 tests)
+npm test           # Vitest: rules, saves, assets (137 tests)
 npm run build && npm run e2e   # browser play-through
 ```
 
@@ -277,7 +281,8 @@ npm run build && npm run e2e   # browser play-through
   settings and how hard they are; old saves; damaged saves; the whole line from ore to a sold ring.
 - **Workshops:** which bench a tab opens; stones, ore and jewellery are called by name, and a sealed stone
   never gives away its species; a pour takes longer for more metal.
-- **Assets:** masks equal the PNG alpha (atlas cells included); ore masks and gem slots match the forge art; clean facets carve exactly the shipped
+- **Assets:** masks equal the PNG alpha (atlas cells included); ore masks match the forge art; every
+  cut fits every gem slot with its own outline, flaws and four prongs; clean facets carve exactly the shipped
   outline of every cut; every rough holds every cut; the wall has no geode or gem colours.
 
 **`npm run e2e`** ([`scripts/e2e.cjs`](scripts/e2e.cjs)) plays the whole game in Chromium:
@@ -315,7 +320,7 @@ Environment variables:
 
 ```
 src/core/        rules, no DOM: balance, score, mining window, shell, cut, polish,
-                 market, metal, sieve, furnace, setting, forge, save (versioned),
+                 market, metal, sieve, furnace, setting, mount, forge, save (versioned),
                  hold controller, Game
 src/ui/          DOM/CSS chrome and Canvas 2D sprites; one view per screen
 src/generated/   masks and palettes written by the asset script

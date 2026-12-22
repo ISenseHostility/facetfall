@@ -112,36 +112,26 @@ def ores():
 
 
 # ------------------------------------------------------------------ castings
-# Gem slots: centre pixel and diameter in the 32x32 sprite. An empty slot is a dark
-# hole with a rim; the game draws the player's own gem into it.
+# Gem slots. The castings are drawn without seats: the game draws the mount around the outline
+# of the gem that is set (or a round, empty seat). A slot is
+#   x     its middle column; .5 is between two columns, so the gem gets an even width
+#   y     a row of the gem, and `at` says which: its middle ('mid'), its first ('top', the gem
+#         hangs from there) or its last ('bottom', the gem stands on the band)
+#   d     the longest side of the gem in pixels
+#   rim   width of the metal around a flush gem
 
 SLOTS = {k: [] for k in ITEMS}
 SLOTS.update({
-    'ring': [(16, 9, 11)],
-    'earrings': [(8, 21, 10), (24, 21, 10)],
-    'pendant': [(16, 21, 12)],
-    'trilogy': [(16, 10, 9), (8, 13, 7), (24, 13, 7)],
-    'brooch': [(16, 16, 12)],
-    'bracelet': [(16, 24, 7), (8, 21, 7), (24, 21, 7)],
-    'necklace': [(16, 24, 9), (8, 19, 7), (24, 19, 7)],
-    'armband': [(16, 20, 9), (7, 17, 6), (25, 17, 6)],
-    'crown': [(16, 18, 7), (8, 20, 6), (24, 20, 6)],
+    'ring': [(16, 14, 13, 1, 'bottom')],
+    'earrings': [(8, 15, 11, 1, 'top'), (24, 15, 11, 1, 'top')],
+    'pendant': [(15.5, 12, 16, 2, 'top')],
+    'trilogy': [(16, 14, 11, 1, 'bottom'), (6, 17, 7, 1, 'bottom'), (26, 17, 7, 1, 'bottom')],
+    'brooch': [(15.5, 15.5, 14, 1, 'mid')],
+    'bracelet': [(15.5, 23.5, 8, 1, 'mid'), (6, 20, 7, 1, 'mid'), (25, 20, 7, 1, 'mid')],
+    'necklace': [(15.5, 20, 10, 1, 'top'), (5, 15, 7, 1, 'top'), (26, 15, 7, 1, 'top')],
+    'armband': [(15.5, 19.5, 8, 1, 'mid'), (6, 18, 7, 1, 'mid'), (25, 18, 7, 1, 'mid')],
+    'crown': [(15.5, 18.5, 8, 1, 'mid'), (6, 19, 7, 1, 'mid'), (25, 19, 7, 1, 'mid')],
 })
-
-
-def hole(a, x, y, d, pal):
-    """Rim plus an empty seat of diameter d around pixel (x, y)."""
-    yy, xx = grid(32, 32)
-    o = 0.0 if d % 2 else -0.5
-    r = np.hypot(xx - x - o, yy - y - o)
-    rim = (r <= d / 2 + 1.1)
-    lit = ((xx - x) + (yy - y)) < 0
-    a[rim & lit, :3] = hx(pal[4]); a[rim & ~lit, :3] = hx(pal[2]); a[rim, 3] = 255
-    seat = r <= d / 2
-    a[seat, :3] = hx(pal[0])
-    # the light reaches the far wall of the seat, so it reads as hollow
-    a[seat & (np.hypot(xx - x - o + d * 0.16, yy - y - o + d * 0.16) > d * 0.44), :3] = hx(pal[1])
-    if d >= 9: a[seat & (np.hypot(xx - x - o + d * 0.22, yy - y - o + d * 0.22) > d * 0.6), :3] = hx(pal[2])
 
 
 def links(a, pts, pal, every=2):
@@ -187,11 +177,7 @@ def casting(item, metal):
         out = np.zeros_like(a); paste(out, bail, 0, 0); paste(out, a, 0, 0)
         return out
     if item == 'ring' or item == 'trilogy':
-        a = outline(torus(32, 16, 21, 12, 8.6, 8.6, 5.4, pal), pal[0])
-        if item == 'trilogy':
-            for s in (SLOTS[item][1], SLOTS[item][2], SLOTS[item][0]):
-                h_ = np.zeros_like(a); hole(h_, *s, pal); paste(a, outline(h_, pal[0]), 0, 0)
-            return a
+        a = outline(torus(32, 16, 22, 12, 8.6, 8.6, 5.4, pal), pal[0])
     elif item == 'earrings':
         for cx in (8, 24):
             paste(a, outline(torus(32, cx, 6, 4.2, 4.2, 2.4, 2.4, pal), pal[0]), 0, 0)
@@ -202,12 +188,6 @@ def casting(item, metal):
         links(a, [(15 - 13 + t * 12, t * 11) for t in np.linspace(0, 1, 13)], pal)
         links(a, [(15 + 13 - t * 12, t * 11) for t in np.linspace(0, 1, 13)], pal)
         a = outline(a, pal[0])
-        yy, xx = grid(32, 32)
-        d = np.hypot(xx - 15.5, yy - 20.5)
-        plate = np.zeros_like(a)
-        pm = d <= 9.3
-        plate[pm, :3] = P(pal)[np.where((xx + yy)[pm] < 34, 4, 2)]; plate[pm, 3] = 255
-        paste(a, outline(plate, pal[0]), 0, 0)
     elif item == 'brooch':
         a = torus(32, 15.5, 15.5, 14.6, 13, 9, 8, pal)
         yy, xx = grid(32, 32)
@@ -223,8 +203,6 @@ def casting(item, metal):
     elif item == 'necklace':
         links(a, arc(15, 2, 13, 17, 180, 0, 34), pal)
         a = outline(a, pal[0])
-        for x, y in ((8, 14), (24, 14), (16, 18)):
-            a[y, x, :3] = hx(pal[4]); a[y, x, 3] = 255
     elif item == 'armband':
         yy, xx = grid(32, 32)
         # a wide cuff seen from slightly above: front wall, then the dark inside
@@ -250,8 +228,6 @@ def casting(item, metal):
         sk.rect(2, 25, 30, 29, pal[2]); sk.rect(2, 25, 30, 26.2, pal[5])
         for x, y in ((2.5, 7), (11, 4), (21, 4), (29.5, 7)): sk.ell(x - 1.8, y - 1.8, x + 1.8, y + 1.8, pal[5])
         a = drawn(sk, pal[0])
-    for s in SLOTS[item]:
-        h_ = np.zeros_like(a); hole(h_, *s, pal); paste(a, outline(h_, pal[0]), 0, 0)
     return a
 
 
@@ -720,7 +696,7 @@ def metals_ts():
     masks = ',\n'.join("  {\n    w: 32,\n    h: 32,\n    rows: [\n      " + ',\n      '.join(f"'{r}'" for r in bits(ore(k))) + ',\n    ],\n  }' for k in range(ORE_SHAPES))
     q = lambda l: '[' + ', '.join(f"'{c}'" for c in l) + ']'
     rec = lambda d: '{\n' + ''.join(f'  {k}: {q(d[k])},\n' for k in METALS) + '}'
-    slots = ''.join(f"  {k}: [{', '.join(f'{{ x: {x}, y: {y}, d: {d} }}' for x, y, d in SLOTS[k])}],\n" for k in ITEMS)
+    slots = ''.join(f"  {k}: [{', '.join(f'{{ x: {x}, y: {y}, d: {d}, rim: {r}, at: {at!r} }}' for x, y, d, r, at in SLOTS[k])}],\n" for k in ITEMS)
     return ('// AUTO-GENERATED by art-src/metals.py. Do not edit by hand.\n\n'
             '/* eslint-disable */\n\n'
             "import type { BitMask } from './masks';\n\n"
@@ -734,8 +710,10 @@ def metals_ts():
             f'export const HOST_PALETTES: Record<string, string[]> = {rec(HOST)};\n\n'
             '/** The metal as it shows in the ore, four tones. */\n'
             f'export const VEIN_PALETTES: Record<string, string[]> = {rec(VEIN)};\n\n'
-            '/** Gem slots of every casting: centre pixel and diameter in its 32x32 sprite. */\n'
-            f'export const ITEM_SLOTS: Record<string, {{ x: number; y: number; d: number }}[]> = {{\n{slots}}};\n')
+            '/**\n * Where a gem sits in a casting, in the pixels of its 32x32 sprite: the middle column, a row of the\n'
+            ' * gem (its middle, or its first or last one: see `at`), its longest side and the width of a flush rim.\n */\n'
+            "export interface SlotSpot { x: number; y: number; d: number; rim: number; at: 'mid' | 'top' | 'bottom' }\n\n"
+            f'export const ITEM_SLOTS: Record<string, SlotSpot[]> = {{\n{slots}}};\n')
 
 
 def build():

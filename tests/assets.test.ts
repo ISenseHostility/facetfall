@@ -5,7 +5,8 @@ import { PNG } from 'pngjs';
 import { ATLAS, FRAME, GEM_CENTER, GEMW, ROUGH, SHELLS, WALL, type BitMask } from '../src/generated/masks';
 import { FORGE_ATLAS, HOST_PALETTES, ITEM_SLOTS, METAL_PALETTES, ORE_MASKS, VEIN_PALETTES } from '../src/generated/metals';
 import { ITEM_INFO } from '../src/core/metal';
-import { insideCuts, SHAPE_INFO, targetCut } from '../src/core/cut';
+import { facetOutcome, insideCuts, SHAPE_INFO, targetCut } from '../src/core/cut';
+import { clawsOn, emptySeat, fitGem, type GemFit } from '../src/core/mount';
 import { ITEMS, METALS, SHAPES, SPECIES, type Shape, type Species } from '../src/core/types';
 
 const dir = resolve(__dirname, '..', 'public', 'assets');
@@ -105,15 +106,72 @@ describe('forge art', () => {
     });
   });
 
-  it('draws as many gem slots as the rules give a piece, all inside the frame', () => {
+  it('has as many gem slots as the rules give a piece, with room for every cut, its metal and an outline', () => {
     for (const item of ITEMS) {
       const slots = ITEM_SLOTS[item]!;
       expect(slots.length, item).toBe(ITEM_INFO[item].slots);
-      for (const s of slots) {
-        expect(Math.min(s.x, s.y) - s.d / 2, item).toBeGreaterThanOrEqual(0);
-        expect(Math.max(s.x, s.y) + s.d / 2, item).toBeLessThanOrEqual(FRAME);
-      }
+      for (const s of slots)
+        for (const g of [emptySeat(s), ...SHAPES.map((sh) => fitGem(sh, [], s))]) {
+          const edge = s.rim + 1;
+          expect(Math.min(g.x, g.y) - edge, item).toBeGreaterThanOrEqual(0);
+          expect(Math.max(g.x + g.w, g.y + g.h) + edge, item).toBeLessThanOrEqual(FRAME);
+          expect(Math.max(g.w, g.h), item).toBeLessThanOrEqual(s.d);
+        }
     }
+  });
+});
+
+describe('gems in jewellery', () => {
+  const rows = (g: GemFit) => Array.from({ length: g.h }, (_, y) => Array.from(g.mask.subarray(y * g.w, (y + 1) * g.w), (v) => (v ? '#' : '.')).join(''));
+  const width = (row: string) => row.replace(/\./g, '').length;
+  const pendant = ITEM_SLOTS.pendant![0]!;
+
+  it('keep the outline of their cut: same on both sides, and told apart', () => {
+    for (const item of ITEMS)
+      for (const s of ITEM_SLOTS[item]!)
+        for (const sh of SHAPES) for (const row of rows(fitGem(sh, [], s))) expect([...row].reverse().join(''), `${item} ${sh}`).toBe(row);
+    const heart = rows(fitGem('heart', [], pendant));
+    expect(heart[0], 'the notch between the lobes').toMatch(/^\.*#+\.+#+\.*$/);
+    expect(width(heart.at(-1)!)).toBeLessThanOrEqual(4);
+    const pear = rows(fitGem('pear', [], pendant));
+    expect(width(pear[0]!)).toBeLessThanOrEqual(4);
+    expect(width(pear[Math.floor(pear.length * 0.65)]!)).toBeGreaterThanOrEqual(10);
+    const flat = fitGem('baguette', [], pendant);
+    expect(flat.w).toBeGreaterThan(flat.h * 1.8);
+    expect(flat.mask.every((v) => v === 1)).toBe(true);
+    for (const sh of ['princess', 'square'] as const) for (const item of ITEMS) for (const s of ITEM_SLOTS[item]!) expect(fitGem(sh, [], s).w, `${sh} in a ${item}`).toBe(fitGem(sh, [], s).h);
+    const kinds = ['round', 'oval', 'princess', 'baguette', 'pear', 'heart', 'marquise', 'trillion'] as const;
+    expect(new Set(kinds.map((sh) => rows(fitGem(sh, [], pendant)).join('\n'))).size).toBe(kinds.length);
+  });
+
+  it('show their missed facets', () => {
+    for (const sh of SHAPES) {
+      const zone = { start: 10, perfectStart: 13, end: 15 };
+      const facets = Array.from({ length: SHAPE_INFO[sh].facets }, (_, e) => facetOutcome(e, 29, zone));
+      expect(facets.every((f) => !f.green)).toBe(true);
+      const clean = fitGem(sh, [], pendant);
+      const poor = fitGem(sh, facets, pendant);
+      expect([poor.x, poor.y, poor.w, poor.h]).toEqual([clean.x, clean.y, clean.w, clean.h]);
+      const size = (g: GemFit) => g.mask.reduce((n, v) => n + v, 0);
+      expect(size(poor), sh).toBeLessThan(size(clean));
+      expect(poor.mask.every((v, i) => !v || clean.mask[i] === 1), sh).toBe(true);
+    }
+  });
+
+  it('are held by four prongs on their edge, clockwise from the top left', () => {
+    for (const item of ITEMS)
+      for (const s of ITEM_SLOTS[item]!)
+        for (const sh of SHAPES) {
+          const g = fitGem(sh, [], s);
+          const claws = clawsOn(g);
+          expect(claws.map((c) => [c.sx, c.sy])).toEqual([[-1, -1], [1, -1], [1, 1], [-1, 1]]);
+          for (const c of claws) {
+            const on = (x: number, y: number) => x >= g.x && y >= g.y && x < g.x + g.w && y < g.y + g.h && g.mask[(y - g.y) * g.w + x - g.x] === 1;
+            expect(on(c.x, c.y), `${item} ${sh}`).toBe(true);
+            expect(on(c.x + c.sx, c.y + c.sy), `${item} ${sh}`).toBe(false);
+          }
+          expect(new Set(claws.map((c) => `${c.x},${c.y}`)).size, `${item} ${sh}`).toBe(4);
+        }
   });
 });
 

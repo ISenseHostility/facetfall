@@ -155,19 +155,24 @@ export const VEIN_PALETTES: Record<string, string[]> = {
   gold: ['#a8680e', '#e0a21c', '#f8d25a', '#fff6cc'],
 };
 
-/** Gem slots of every casting: centre pixel and diameter in its 32x32 sprite. */
-export const ITEM_SLOTS: Record<string, { x: number; y: number; d: number }[]> = {
+/**
+ * Where a gem sits in a casting, in the pixels of its 32x32 sprite: the middle column, a row of the
+ * gem (its middle, or its first or last one: see `at`), its longest side and the width of a flush rim.
+ */
+export interface SlotSpot { x: number; y: number; d: number; rim: number; at: 'mid' | 'top' | 'bottom' }
+
+export const ITEM_SLOTS: Record<string, SlotSpot[]> = {
   ingot: [],
   charm: [],
   band: [],
-  ring: [{ x: 16, y: 9, d: 11 }],
-  earrings: [{ x: 8, y: 21, d: 10 }, { x: 24, y: 21, d: 10 }],
-  pendant: [{ x: 16, y: 21, d: 12 }],
-  trilogy: [{ x: 16, y: 10, d: 9 }, { x: 8, y: 13, d: 7 }, { x: 24, y: 13, d: 7 }],
-  brooch: [{ x: 16, y: 16, d: 12 }],
+  ring: [{ x: 16, y: 14, d: 13, rim: 1, at: 'bottom' }],
+  earrings: [{ x: 8, y: 15, d: 11, rim: 1, at: 'top' }, { x: 24, y: 15, d: 11, rim: 1, at: 'top' }],
+  pendant: [{ x: 15.5, y: 12, d: 16, rim: 2, at: 'top' }],
+  trilogy: [{ x: 16, y: 14, d: 11, rim: 1, at: 'bottom' }, { x: 6, y: 17, d: 7, rim: 1, at: 'bottom' }, { x: 26, y: 17, d: 7, rim: 1, at: 'bottom' }],
+  brooch: [{ x: 15.5, y: 15.5, d: 14, rim: 1, at: 'mid' }],
   chain: [],
-  bracelet: [{ x: 16, y: 24, d: 7 }, { x: 8, y: 21, d: 7 }, { x: 24, y: 21, d: 7 }],
-  necklace: [{ x: 16, y: 24, d: 9 }, { x: 8, y: 19, d: 7 }, { x: 24, y: 19, d: 7 }],
-  armband: [{ x: 16, y: 20, d: 9 }, { x: 7, y: 17, d: 6 }, { x: 25, y: 17, d: 6 }],
-  crown: [{ x: 16, y: 18, d: 7 }, { x: 8, y: 20, d: 6 }, { x: 24, y: 20, d: 6 }],
+  bracelet: [{ x: 15.5, y: 23.5, d: 8, rim: 1, at: 'mid' }, { x: 6, y: 20, d: 7, rim: 1, at: 'mid' }, { x: 25, y: 20, d: 7, rim: 1, at: 'mid' }],
+  necklace: [{ x: 15.5, y: 20, d: 10, rim: 1, at: 'top' }, { x: 5, y: 15, d: 7, rim: 1, at: 'top' }, { x: 26, y: 15, d: 7, rim: 1, at: 'top' }],
+  armband: [{ x: 15.5, y: 19.5, d: 8, rim: 1, at: 'mid' }, { x: 6, y: 18, d: 7, rim: 1, at: 'mid' }, { x: 25, y: 18, d: 7, rim: 1, at: 'mid' }],
+  crown: [{ x: 15.5, y: 18.5, d: 8, rim: 1, at: 'mid' }, { x: 6, y: 19, d: 7, rim: 1, at: 'mid' }, { x: 25, y: 19, d: 7, rim: 1, at: 'mid' }],
 };
