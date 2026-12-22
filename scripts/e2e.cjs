@@ -1648,11 +1648,11 @@ async function smeltOre(page, input, id, { label, mobile }) {
     last = h;
     // aim for the middle of the green and let go a little early: the air keeps coming
     await set(h.temp * 30 < zone + (down ? 1.5 : 2.1));
-    if (h.ms > 5000 && !photo) {
+    if (h.ms > 3000 && !photo) {
       photo = true;
       await shot(page, `${label}-smelt-green`);
     }
-    if (h.ms > 9000 && !paused) {
+    if (h.ms > 6000 && !paused) {
       paused = true;
       await set(false);
       await go(page, input, 'collection', mobile);
@@ -1671,7 +1671,7 @@ async function smeltOre(page, input, id, { label, mobile }) {
   await sleep(250);
   const st = await S(page);
   const got = st.crucible[l0.metal];
-  check(!st.ores[id] && got > 0, `after 30 s the metal is in the crucible (${got} mm³ of ${before})`);
+  check(!st.ores[id] && got > 0, `after 10 s the metal is in the crucible (${got} mm³ of ${before})`);
   check(!!last && Math.abs(got - before * (1 - 0.025 * (last.out / 1000))) <= before * 0.01, `only time outside the green burned metal off (${(last.out / 1000).toFixed(2)} s)`);
   check(got > before * 0.93, `steady hands keep at least 93% (${((100 * got) / before).toFixed(1)}%)`);
   await shot(page, `${label}-smelt-done`);

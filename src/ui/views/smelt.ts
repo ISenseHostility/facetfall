@@ -20,7 +20,7 @@ const FURNACE_X = 38;
 const MOUTH = { x0: FURNACE_X + 16, x1: FURNACE_X + 47, top: 26, floor: 57 };
 const FIRE = ['#5a1408', '#a83418', '#e8601c', '#ffa82e', '#ffe08a', '#fffbe0'];
 
-/** Blow air to keep the furnace at the melting point for half a minute. */
+/** Blow air to keep the furnace at the melting point for a few seconds. */
 export class SmeltView extends OreBench {
   private bar = new TimingBar();
   private surface: HoldSurface;
@@ -39,7 +39,7 @@ export class SmeltView extends OreBench {
 
   constructor(app: App) {
     super(app, 'smelt', {
-      tip: ['Mind the heat', 'Hold to blow air: it gets hotter. Let go: it cools. Stay on green for 30 seconds.'],
+      tip: ['Mind the heat', `Hold to blow air: it gets hotter. Let go: it cools. Stay on green for ${BALANCE.smelt.durationMs / 1000} seconds.`],
       art: { w: W, h: H },
       room: { desktop: [440, 278], phone: [8, 346] },
       max: 6,

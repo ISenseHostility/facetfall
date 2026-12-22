@@ -152,7 +152,7 @@ export const BALANCE = {
   },
   smelt: {
     /** Time to hold the furnace in the green once it gets there. */
-    durationMs: 30_000,
+    durationMs: 10_000,
     /** Steps on the temperature bar and how many of them are green. */
     steps: 30,
     zoneSteps: 4,

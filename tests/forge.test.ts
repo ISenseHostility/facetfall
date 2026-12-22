@@ -227,7 +227,7 @@ describe('smelting', () => {
     expect(s.temp).toBeLessThan(hot);
   });
 
-  it('runs for 30 seconds, and holding on or letting go for good loses most of the metal', () => {
+  it('runs for 10 seconds, and holding on or letting go for good costs about a fifth of the metal', () => {
     for (const m of METALS) {
       const s = newSmelt();
       let ms = 0;
@@ -235,12 +235,12 @@ describe('smelting', () => {
         runFurnace(s, m, true, 16);
         ms += 16;
       }
-      expect(s.ms).toBe(30_000);
-      expect(smeltLoss(s), `${m}: button held down`).toBeGreaterThan(m === 'platinum' ? 0.4 : 0.6);
+      expect(s.ms).toBe(10_000);
+      expect(smeltLoss(s), `${m}: button held down`).toBeGreaterThan(0.2);
       const q = newSmelt();
       while (!q.lit) runFurnace(q, m, true, 16);
       runFurnace(q, m, false, 60_000);
-      expect(smeltLoss(q), `${m}: let go for good`).toBeGreaterThan(0.6);
+      expect(smeltLoss(q), `${m}: let go for good`).toBeGreaterThan(0.2);
     }
   });
 
@@ -248,7 +248,7 @@ describe('smelting', () => {
     for (const m of METALS) {
       const good = playFurnace(m, 220, 0.03);
       expect(good.kept, `${m}: normal reactions`).toBeGreaterThan(0.95);
-      expect(good.ms).toBeLessThan(45_000);
+      expect(good.ms).toBeLessThan(16_000);
       expect(playFurnace(m, 750, 0.05).kept, `${m}: slow reactions`).toBeLessThan(good.kept);
     }
   });

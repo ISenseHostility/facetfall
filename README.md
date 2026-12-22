@@ -125,7 +125,7 @@ Seven benches in a row, all on the sign. A lot can wait at any of them for as lo
 | **Grind** | Press and rub the pestle round the mortar: gravel → grit → sand → dust. The dust is rock and ore mixed. | Nothing |
 | **Sieve** | Drag the sieve left and right and keep the marker on green. Too slow and hardly anything falls through. | Shaking too hard throws dust off, metal included (45% at most). |
 | **Separate** | Choose panning, magnet or froth flotation. Each metal has one method that works. You can look at all three first, but you only get one try. | The wrong method loses **75%** of what is left. |
-| **Smelt** | Hold to blow air, which heats the furnace; let go and it cools. The green starts at the metal's melting point. Stay in it for 30 seconds. The clock starts when you first reach the green, and stops while you are away. | **2.5%** per second outside the green. |
+| **Smelt** | Hold to blow air, which heats the furnace; let go and it cools. The green starts at the metal's melting point. Stay in it for 10 seconds. The clock starts when you first reach the green, and stops while you are away. | **2.5%** per second outside the green. |
 | **Cast** | Choose a metal and what to make. An ingot takes any amount, jewellery takes a fixed volume. Then hold until the mould is full, 1 to 2.5 seconds. Let go and the pour waits for you; the metal is only used once the mould is full. Ingots can be sold, stored, or melted back without loss. | Nothing |
 | **Set** | Choose a slot, a finished gem and a setting. Now, or any time later. | See below |
 
