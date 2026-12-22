@@ -53,7 +53,7 @@ export class SmeltView extends OreBench {
   }
 
   override layout(l: Layout): void {
-    this.bar.layout(BALANCE.smelt.steps, l.mobile ? 4 : 5, l.mobile ? l.stageW - 12 : Math.min(480, l.stageW - 380));
+    this.bar.layout(BALANCE.smelt.steps, l.mobile ? 4 : 5, l.mobile ? l.stageW - 12 : Math.min(480, l.stageW - 420));
     super.layout(l);
   }
 

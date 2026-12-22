@@ -22,6 +22,8 @@ interface Exhibit {
   price: number;
   sell: () => { ok: true; coins: number } | { ok: false; message: string };
   details: () => HTMLElement;
+  /** What else can be done with it, next to Sell. */
+  action: () => HTMLButtonElement | null;
 }
 
 const row = (k: string, v: Node | string, cls = '') => h('div', { class: `kv ${cls}` }, h('span', { class: 'k' }, k), h('span', { class: 'v' }, v));
@@ -86,6 +88,7 @@ export class CollectionView implements View {
       price: q.sell,
       sell: () => g.sell(s.id),
       details: () => this.gemDetails(s),
+      action: () => null,
     };
   }
 
@@ -100,6 +103,7 @@ export class CollectionView implements View {
       price: f.piecePrice(p),
       sell: () => f.sellPiece(p.id),
       details: () => this.jewelDetails(p),
+      action: () => (free ? this.setButton(p) : null),
     };
   }
 
@@ -113,6 +117,7 @@ export class CollectionView implements View {
       price: f.ingotPrice(i),
       sell: () => f.sellIngot(i.id),
       details: () => this.ingotDetails(i),
+      action: () => this.meltButton(i),
     };
   }
 
@@ -243,9 +248,7 @@ export class CollectionView implements View {
       play('coin');
       this.app.toast(`Sold ${s.name} ${s.id} for ${fmt(r.coins)}.`, 'good');
     });
-    const text = s.details();
-    text.append(h('div', { class: 'detail-foot' }, coin(s.price, 'big'), sellBtn));
-    return h('div', { class: 'detail' }, h('div', { class: 'detail-art slot' }, s.icon('sprite detail-sprite')), text);
+    return h('div', { class: 'detail' }, h('div', { class: 'detail-art slot' }, s.icon('sprite detail-sprite')), s.details(), h('div', { class: 'detail-foot' }, coin(s.price, 'big'), s.action(), sellBtn));
   }
 
   private gemDetails(s: Stone): HTMLElement {
@@ -271,7 +274,6 @@ export class CollectionView implements View {
 
   private jewelDetails(p: Piece): HTMLElement {
     const f = this.app.game.forge;
-    const free = p.slots.some((s) => !slotDone(s));
     return h(
       'div',
       { class: 'detail-text' },
@@ -286,17 +288,18 @@ export class CollectionView implements View {
         const gain = settingText(s);
         return row(name, h('span', null, `${s.style === 'prong' ? 'Prongs' : 'Flush'} ${gain} · `, h('span', { class: 'num' }, fmt(f.slotPrice(s)))), gain.startsWith('−') ? 'bad' : '');
       }),
-      free
-        ? button(p.slots.some(slotOpen) ? 'Finish setting' : 'Set gems', {
-            kind: 'gold',
-            cls: 'set-gems',
-            onClick: () => {
-              this.app.game.setActive('set', p.id);
-              this.app.go('set');
-            },
-          })
-        : null,
     );
+  }
+
+  private setButton(p: Piece): HTMLButtonElement {
+    return button(p.slots.some(slotOpen) ? 'Finish setting' : 'Set gems', {
+      kind: 'gold',
+      cls: 'set-gems',
+      onClick: () => {
+        this.app.game.setActive('set', p.id);
+        this.app.go('set');
+      },
+    });
   }
 
   private ingotDetails(i: Ingot): HTMLElement {
@@ -308,17 +311,20 @@ export class CollectionView implements View {
       h('div', { class: 'detail-sub' }, idTag(i.id), ' · pure metal'),
       row('Volume', cm3(i.volume)),
       row('In the crucible', cm3(f.molten(i.metal))),
-      button('Melt it', {
-        kind: 'gold',
-        cls: 'melt-ingot',
-        onClick: () => {
-          const r = f.meltIngot(i.id);
-          if (!r.ok) return;
-          play('pour');
-          this.app.toast(`${cm3(r.volume)} of ${metalName(r.metal)} melted. Ready to cast.`, 'good');
-          this.app.go('cast');
-        },
-      }),
     );
+  }
+
+  private meltButton(i: Ingot): HTMLButtonElement {
+    return button('Melt it', {
+      kind: 'gold',
+      cls: 'melt-ingot',
+      onClick: () => {
+        const r = this.app.game.forge.meltIngot(i.id);
+        if (!r.ok) return;
+        play('pour');
+        this.app.toast(`${cm3(r.volume)} of ${metalName(r.metal)} melted. Ready to cast.`, 'good');
+        this.app.go('cast');
+      },
+    });
   }
 }

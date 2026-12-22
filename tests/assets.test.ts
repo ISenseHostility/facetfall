@@ -3,8 +3,10 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PNG } from 'pngjs';
 import { ATLAS, FRAME, GEM_CENTER, GEMW, ROUGH, SHELLS, WALL_DESKTOP, WALL_MOBILE, type BitMask } from '../src/generated/masks';
+import { FORGE_ATLAS, HOST_PALETTES, ITEM_SLOTS, METAL_PALETTES, ORE_MASKS, VEIN_PALETTES } from '../src/generated/metals';
+import { ITEM_INFO } from '../src/core/metal';
 import { insideCuts, SHAPE_INFO, targetCut } from '../src/core/cut';
-import { SHAPES, SPECIES, type Shape, type Species } from '../src/core/types';
+import { ITEMS, METALS, SHAPES, SPECIES, type Shape, type Species } from '../src/core/types';
 
 const dir = resolve(__dirname, '..', 'public', 'assets');
 
@@ -70,6 +72,49 @@ describe('hit masks match the shipped art pixel for pixel', () => {
         const icon = cell('gems_icon.png', sh, sp);
         expect(icon.some((v) => v === 1), `${sh} ${sp}`).toBe(true);
       }
+  });
+});
+
+describe('forge art', () => {
+  /** One 32x32 cell of a sheet, by column and row. */
+  const at = (sheet: string, col: number, row: number) => {
+    const { w, a } = alphaOf(sheet);
+    const out = new Uint8Array(FRAME * FRAME);
+    for (let y = 0; y < FRAME; y++) for (let x = 0; x < FRAME; x++) out[y * FRAME + x] = a[(row * FRAME + y) * w + col * FRAME + x]!;
+    return out;
+  };
+
+  it('lists metals and pieces in the order the rules do', () => {
+    expect(FORGE_ATLAS.metals).toEqual([...METALS]);
+    expect(FORGE_ATLAS.items).toEqual(['ingot', ...ITEMS]);
+    for (const p of [METAL_PALETTES, HOST_PALETTES, VEIN_PALETTES]) expect(Object.keys(p).sort()).toEqual([...METALS].sort());
+  });
+
+  it('hits raw ore exactly where it is drawn, for every metal', () => {
+    const { w, h } = alphaOf('ores.png');
+    expect([w, h]).toEqual([ORE_MASKS.length * FRAME, METALS.length * FRAME]);
+    METALS.forEach((m, row) => ORE_MASKS.forEach((mask, col) => sameAlpha(mask, FRAME, FRAME, at('ores.png', col, row), `${m} ore ${col}`)));
+  });
+
+  it('has a casting of every piece in every metal, one outline per piece', () => {
+    const { w, h } = alphaOf('castings.png');
+    expect([w, h]).toEqual([(ITEMS.length + 1) * FRAME, METALS.length * FRAME]);
+    FORGE_ATLAS.items.forEach((item, col) => {
+      const first = at('castings.png', col, 0);
+      expect(first.reduce((n, v) => n + v, 0), item).toBeGreaterThan(60);
+      METALS.forEach((m, row) => expect(at('castings.png', col, row), `${m} ${item}`).toEqual(first));
+    });
+  });
+
+  it('draws as many gem slots as the rules give a piece, all inside the frame', () => {
+    for (const item of ITEMS) {
+      const slots = ITEM_SLOTS[item]!;
+      expect(slots.length, item).toBe(ITEM_INFO[item].slots);
+      for (const s of slots) {
+        expect(Math.min(s.x, s.y) - s.d / 2, item).toBeGreaterThanOrEqual(0);
+        expect(Math.max(s.x, s.y) + s.d / 2, item).toBeLessThanOrEqual(FRAME);
+      }
+    }
   });
 });
 

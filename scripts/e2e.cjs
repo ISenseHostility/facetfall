@@ -8,6 +8,8 @@
  * if your machine does not have it). Starts `vite preview` on E2E_PORT (default 4179)
  * unless E2E_URL points at a running server. Screenshots go to E2E_OUT (default
  * ./e2e-shots). E2E_DSF sets the device scale factor of the screenshots (default 1).
+ * E2E_ONLY runs one part: desktop, mobile, reduced, next, phones, forge, forge-mobile
+ * or forge-phones. Give each its own E2E_PORT and E2E_OUT to run several at once.
  *
  * The page exposes window.facetfall = { game, app, probe }. The script reads game
  * state to check results and uses probe.classify only to choose where to aim; every
@@ -128,7 +130,9 @@ async function go(page, input, view, mobile) {
   const sel = mobile ? `.tabbar .tab[data-view="${view}"]` : `.tabs .tab[data-view="${view}"]`;
   const box = await page.locator(sel).boundingBox();
   await input.tap(box.x + box.width / 2, box.y + box.height / 2);
-  await page.waitForFunction((v) => window.facetfall.app.current === v, view);
+  // Forge opens the bench where work is waiting
+  const benches = ['crush', 'grind', 'sieve', 'separate', 'smelt', 'cast', 'set'];
+  await page.waitForFunction((v) => v.includes(window.facetfall.app.current), view === 'forge' ? benches : [view]);
   await sleep(120);
 }
 
@@ -855,7 +859,7 @@ async function polish(page, input, id, { label, regressions }) {
 async function marketChecks(page, input, { label, mobile }) {
   section = `${label} market`;
   await go(page, input, 'market', mobile);
-  await tapLocator(page, input, page.locator('.chip').first());
+  await tapLocator(page, input, page.locator('.chip[data-tab="gems"]'));
   await sleep(100);
   let st = await S(page);
   const rows = page.locator('.rows .row');
@@ -904,7 +908,7 @@ async function marketChecks(page, input, { label, mobile }) {
     await layoutCheck(page, `${label} market after buy`);
     // sell it straight back: no profit
     await sleep(700);
-    await tapLocator(page, input, page.locator('.chip').nth(1));
+    await tapLocator(page, input, page.locator('.chip[data-tab="sell"]'));
     await sleep(100);
     const row = page.locator(`.rows .row[data-id="${cheapest.id}"]`);
     await row.scrollIntoViewIfNeeded();
@@ -1004,7 +1008,7 @@ async function desktopRun(browser) {
   check(finishSell.includes(coinText(1245)), `finish panel offers ${finishSell.trim()}`);
   check((await page.locator('.finish-panel').textContent()).includes('Value') && (await page.locator('.finish-panel .bd-row.total').last().textContent()).includes(coinText(1245)), 'finish card value 1245');
   await go(page, input, 'market', false);
-  await tapLocator(page, input, page.locator('.chip').nth(1));
+  await tapLocator(page, input, page.locator('.chip[data-tab="sell"]'));
   await sleep(100);
   const mrow = page.locator(`.rows .row[data-id="${id}"]`);
   check((await mrow.count()) === 1 && (await mrow.locator('.trade-btn').textContent()).includes(coinText(1245)), 'market sell tab quotes the pending ruby at 1245');
@@ -1027,7 +1031,7 @@ async function desktopRun(browser) {
   // buy one to keep, and look at it in the collection
   section = 'desktop collection';
   await sleep(700);
-  await tapLocator(page, input, page.locator('.chip').first());
+  await tapLocator(page, input, page.locator('.chip[data-tab="gems"]'));
   await sleep(100);
   const offers = page.locator('.rows .row:not(.traded)');
   let pickId = null;
@@ -1146,7 +1150,7 @@ async function mobileRun(browser) {
   check(/mined/i.test(detail), 'collection marks the origin');
   await shot(page, `${label}-collection`);
   await go(page, input, 'market', true);
-  await tapLocator(page, input, page.locator('.chip').nth(1));
+  await tapLocator(page, input, page.locator('.chip[data-tab="sell"]'));
   await sleep(100);
   const row = page.locator(`.rows .row[data-id="${id}"]`);
   check((await row.locator('.trade-btn').textContent()).includes(coinText(sp)), 'market quotes the same price as the collection');
@@ -1316,6 +1320,681 @@ async function nextRun(browser) {
   await ctx.close();
 }
 
+// ------------------------------------------------------------------ forge
+
+/** The rules as the README tells them, written down again so the game cannot check itself. */
+const METAL_COINS = { iron: 12, copper: 18, cobalt: 32, silver: 70, platinum: 320, gold: 420 };
+const GRADE_SHARE = { S: 0.45, A: 0.35, B: 0.26, C: 0.18, D: 0.11 };
+const METHOD_FOR = { gold: 'pan', platinum: 'pan', iron: 'magnet', cobalt: 'magnet', copper: 'froth', silver: 'froth' };
+const MELTS = { copper: 1085, iron: 1538, cobalt: 1495, silver: 962, platinum: 1768, gold: 1064 };
+const RING = { volume: 600, work: 25 };
+const leftIn = (l) => Math.max(0, Math.round(l.metalIn - l.lost.crush - l.lost.sieve - l.lost.separate - l.lost.smelt));
+const ingotCoins = (metal, mm3) => Math.max(1, Math.round((METAL_COINS[metal] * mm3) / 1000));
+const cm3 = (v) => `${(Math.round(v / 10) / 100).toFixed(2)} cm³`;
+const lotOf = async (page, id) => (await S(page)).ores[id];
+const at = (box, fx, fy) => ({ x: box.x + box.width * fx, y: box.y + box.height * fy });
+
+/** Buy a lump off the ore tab with a double press; returns its id. */
+async function buyOre(page, input, { label, mobile }) {
+  section = `${label} ore market`;
+  await go(page, input, 'market', mobile);
+  await tapLocator(page, input, page.locator('.chip[data-tab="ore"]'));
+  await sleep(120);
+  const rows = page.locator('.rows .row');
+  const n = await rows.count();
+  let st = await S(page);
+  check(n === 8, `the merchant has raw ore (${n} lumps)`);
+  let ok = true;
+  let best = null;
+  for (let i = 0; i < n; i++) {
+    const id = await rows.nth(i).getAttribute('data-id');
+    const l = st.ores[id];
+    const price = Math.max(5, Math.ceil(((METAL_COINS[l.metal] * l.metalIn) / 1000) * 0.6));
+    const text = await rows.nth(i).textContent();
+    if (l.metalIn !== Math.round(l.size * GRADE_SHARE[l.grade]) || !text.includes(`Buy ${coinText(price)}`) || !text.includes(cm3(l.metalIn)) || !text.includes(l.grade)) ok = false;
+    if ((await rows.nth(i).locator('.trade-btn').isDisabled()) !== price > st.coins) ok = false;
+    // the most metal among those that can be paid for: it has to be enough for a ring
+    if (price <= st.coins && (!best || l.metalIn > best.metalIn)) best = { ...l, price };
+  }
+  check(ok, 'each row names metal, grade, the metal its grade puts in the lump, and the price');
+  await shot(page, `${label}-market-ore`);
+  const btn = page.locator(`.rows .row[data-id="${best.id}"] .trade-btn`);
+  await btn.scrollIntoViewIfNeeded();
+  await sleep(80);
+  const b = await btn.boundingBox();
+  const c = at(b, 0.5, 0.5);
+  await input.tap(c.x, c.y);
+  await input.tap(c.x, c.y);
+  await sleep(200);
+  const st2 = await S(page);
+  check(st2.coins === st.coins - best.price && st2.ores[best.id].owner === 'player', `a double press bought the lump once (${st.coins} → ${st2.coins})`);
+  check((await page.evaluate(() => window.facetfall.app.current)) === 'market', 'the second press does not run off to the forge');
+  await sleep(450);
+  await tapLocator(page, input, page.locator('.to-forge'));
+  await page.waitForFunction(() => window.facetfall.app.current === 'crush');
+  await sleep(200);
+  return best.id;
+}
+
+async function crushOre(page, input, id, { label, mobile }) {
+  section = `${label} crush`;
+  if (mobile) await tipCheck(page, section, '.crush-canvas');
+  await shot(page, `${label}-crush`);
+  const patches = await page.evaluate((id) => {
+    const out = [];
+    for (let i = 0; i < 1024; i++) out.push(window.facetfall.probe.orePatch(id, i % 32, i >> 5));
+    return out;
+  }, id);
+  const targets = patchTargets(patches.map((p) => (p < 0 ? { kind: 'empty' } : { kind: 'rock', patch: p })));
+  const geom = async () => {
+    const r = await page.locator('.crush-canvas').boundingBox();
+    const n = await page.evaluate(() => document.querySelector('.crush-canvas').width);
+    return (x, y) => ({ x: r.x + ((x + (n - 32) / 2 + 0.5) * r.width) / n, y: r.y + ((y + (n - 32) / 2 + 0.5) * r.height) / n });
+  };
+  let to = await geom();
+  const corner = to(0, 0);
+  await input.tap(corner.x, corner.y);
+  await sleep(40);
+  check((await lotOf(page, id)).crush.removed.length === 0, 'a tap beside the ore does nothing');
+  const keys = [...targets.keys()];
+  const hit = async (p) => {
+    const q = targets.get(p);
+    const c = to(q.x, q.y);
+    await input.tap(c.x, c.y);
+    await sleep(40);
+    return lotOf(page, id);
+  };
+  let l = await hit(keys[0]);
+  check(l.crush.removed.length === 1 && l.crush.removed[0] === keys[0] && leftIn(l) === l.metalIn, 'one tap turns exactly the tapped area into gravel, and loses nothing');
+  await sleep(260);
+  to = await geom();
+  l = await hit(keys[0]);
+  check(l.crush.removed.length === 1 && Math.abs(l.lost.crush - l.metalIn * 0.02) < 1, `hitting gravel again scatters 2% of the metal (${l.lost.crush.toFixed(1)} of ${l.metalIn})`);
+  await shot(page, `${label}-crush-gravel`);
+  for (const k of keys.slice(1)) l = await hit(k);
+  await sleep(150);
+  check(l.stage === 'gravel', `all ${keys.length} areas crushed: the ore is gravel (${l.stage})`);
+  check(/scattered/.test(await page.locator('.bench-done').textContent()), 'the panel tells what was scattered');
+  await shot(page, `${label}-crush-done`);
+  await tapLocator(page, input, page.locator('.next-step'));
+  await page.waitForFunction(() => window.facetfall.app.current === 'grind');
+  await sleep(200);
+}
+
+async function grindOre(page, input, id, { label, mobile }) {
+  section = `${label} grind`;
+  if (mobile) await tipCheck(page, section, '.bench-canvas');
+  await shot(page, `${label}-grind`);
+  const box = await page.locator('.bench-canvas').boundingBox();
+  const c = at(box, 0.5, 0.5);
+  const r = box.width * 0.17;
+  const before = leftIn(await lotOf(page, id));
+  // moving without pressing does nothing with a mouse
+  if (!mobile) {
+    for (let i = 0; i < 8; i++) await input.move(c.x + Math.cos(i) * r, c.y + Math.sin(i) * r);
+    check((await lotOf(page, id)).grind.passes === 0 && (await lotOf(page, id)).grind.progress === 0, 'moving over the bowl without pressing grinds nothing');
+  }
+  await input.down(c.x + r, c.y);
+  let l = null;
+  let half = false;
+  for (let i = 1; i < 900; i++) {
+    const a = i * 0.32;
+    await input.move(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r);
+    await sleep(8);
+    if (i % 12) continue;
+    l = await lotOf(page, id);
+    if (l.grind.passes === 1 && !half) {
+      half = true;
+      await shot(page, `${label}-grind-grit`);
+    }
+    if (l.stage === 'dust') break;
+  }
+  await input.up();
+  await sleep(150);
+  check(half && l.stage === 'dust', `rubbing in circles turns gravel into grit and then dust (${l.stage})`);
+  check(leftIn(l) === before, 'grinding loses no metal');
+  await shot(page, `${label}-grind-done`);
+  await tapLocator(page, input, page.locator('.next-step'));
+  await page.waitForFunction(() => window.facetfall.app.current === 'sieve');
+  await sleep(200);
+}
+
+/** Shake for `ms` at `hz` with an amplitude of `amp` sieve widths, or until the lot is sifted. */
+async function shake(page, input, id, ms, hz, amp) {
+  const g = await page.evaluate(() => {
+    const c = document.querySelector('.bench-canvas');
+    const r = c.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height * 0.25, unit: (r.width / c.width) * 48 };
+  });
+  await input.down(g.x, g.y);
+  const t0 = Date.now();
+  let k = 0;
+  while (Date.now() - t0 < ms) {
+    const t = (Date.now() - t0) / 1000;
+    await input.move(g.x + Math.sin(t * hz * 2 * Math.PI) * amp * g.unit, g.y);
+    await sleep(8);
+    if (++k % 15 === 0 && (await lotOf(page, id)).stage !== 'dust') break;
+  }
+  await input.up();
+  return lotOf(page, id);
+}
+
+async function siftOre(page, input, id, { label, mobile }) {
+  section = `${label} sieve`;
+  if (mobile) await tipCheck(page, section, '.bench-canvas');
+  await shot(page, `${label}-sieve`);
+  let l = await shake(page, input, id, 1200, 0.35, 0.22);
+  check(l.sieve.progress < 1 && l.lost.sieve === 0, `shaking slowly hardly does a thing (${l.sieve.progress.toFixed(2)} of 18)`);
+  const p0 = l.sieve.progress;
+  l = await shake(page, input, id, 1100, 5, 0.28);
+  const spilled = l.lost.sieve;
+  check(spilled > 0, `shaking too hard throws metal off the sieve (−${spilled.toFixed(0)} mm³)`);
+  await shot(page, `${label}-sieve-hard`);
+  const p1 = l.sieve.progress;
+  l = await shake(page, input, id, 1500, 1.9, 0.26);
+  check(l.sieve.progress - p1 > 1.5 && l.sieve.progress > p0, `shaking at a good pace sifts it (${p1.toFixed(1)} → ${l.sieve.progress.toFixed(1)})`);
+  l = await shake(page, input, id, 16000, 1.9, 0.26);
+  await sleep(150);
+  check(l.stage === 'sifted', `the lot is sifted (${l.stage})`);
+  check(l.lost.sieve - spilled < l.metalIn * 0.04, `the good pace loses next to nothing (−${(l.lost.sieve - spilled).toFixed(1)} mm³)`);
+  await shot(page, `${label}-sieve-done`);
+  await tapLocator(page, input, page.locator('.next-step'));
+  await page.waitForFunction(() => window.facetfall.app.current === 'separate');
+  await sleep(200);
+}
+
+async function separateOre(page, input, id, { label, mobile, right }) {
+  section = `${label} separate`;
+  if (mobile && right) await tipCheck(page, section, '.bench-canvas');
+  const l0 = await lotOf(page, id);
+  const before = leftIn(l0);
+  check(await page.locator('.use-method').isDisabled(), 'nothing happens before a method is picked');
+  const fit = METHOD_FOR[l0.metal];
+  const use = right ? fit : ['pan', 'magnet', 'froth'].find((m) => m !== fit);
+  // looking at another method first is free
+  await tapLocator(page, input, page.locator(`.method[data-method="${['pan', 'magnet', 'froth'].find((m) => m !== use)}"]`));
+  await tapLocator(page, input, page.locator(`.method[data-method="${use}"]`));
+  await sleep(80);
+  check((await lotOf(page, id)).stage === 'sifted' && leftIn(await lotOf(page, id)) === before, 'looking at the methods costs nothing');
+  const side = await page.locator('.bench-side').innerText();
+  check(!/right|wrong method|needs/i.test(side.replace(/The wrong one/, '')), 'the panel does not say which method fits');
+  await shot(page, `${label}-separate-${right ? 'right' : 'wrong'}`);
+  await tapLocator(page, input, page.locator('.use-method'));
+  await sleep(250);
+  check((await page.locator('.metal-row .num').textContent()) === cm3(before), 'the result is not told before the method has run');
+  await page.waitForFunction(() => !document.querySelector('.bench-done').hidden, null, { timeout: 5000 });
+  const l = await lotOf(page, id);
+  check(l.stage === 'concentrate' && l.method === use, `the dust is separated by ${use}`);
+  if (right) check(leftIn(l) === before, `${use} is right for ${l.metal}: nothing lost`);
+  else check(Math.abs(leftIn(l) - before * 0.25) <= 1, `${use} is wrong for ${l.metal}: 75% lost (${before} → ${leftIn(l)})`);
+  const note = await page.locator('.bench-done').textContent();
+  check(right ? /✓/.test(note) : /✕/.test(note) && /needs/.test(note), `the panel explains it: ${note}`);
+  await shot(page, `${label}-separate-${right ? 'right' : 'wrong'}-done`);
+  return l;
+}
+
+async function smeltOre(page, input, id, { label, mobile }) {
+  section = `${label} smelt`;
+  if (mobile) await tipCheck(page, section, '.bench-canvas');
+  await shot(page, `${label}-smelt`);
+  const l0 = await lotOf(page, id);
+  const before = leftIn(l0);
+  const zone = Math.ceil((MELTS[l0.metal] / 2200) * 30);
+  let hb = await holdButton(page);
+  const heat = () => page.evaluate((id) => {
+    const l = window.facetfall.game.state.ores[id];
+    return l ? { temp: l.smelt.temp, ms: l.smelt.ms, lit: l.smelt.lit, out: l.smelt.outMs } : null;
+  }, id);
+  await sleep(400);
+  check((await heat()).temp === 0, 'the furnace waits for the first blow');
+  let down = false;
+  const set = async (want) => {
+    if (want === down) return;
+    down = want;
+    if (want) await input.down(hb.x, hb.y);
+    else await input.up();
+  };
+  let paused = false;
+  let photo = false;
+  let last = null;
+  const t0 = Date.now();
+  while (Date.now() - t0 < 60000) {
+    const h = await heat();
+    if (!h) break;
+    last = h;
+    // aim for the middle of the green and let go a little early: the air keeps coming
+    await set(h.temp * 30 < zone + (down ? 1.5 : 2.1));
+    if (h.ms > 5000 && !photo) {
+      photo = true;
+      await shot(page, `${label}-smelt-green`);
+    }
+    if (h.ms > 9000 && !paused) {
+      paused = true;
+      await set(false);
+      await go(page, input, 'collection', mobile);
+      const a = await heat();
+      await sleep(700);
+      const b = await heat();
+      check(a.ms === b.ms && a.temp === b.temp, 'leaving the furnace pauses it');
+      await go(page, input, 'forge', mobile);
+      check((await page.evaluate(() => window.facetfall.app.current)) === 'smelt', 'Forge comes back to the bench that was left');
+      await sleep(150);
+      hb = await holdButton(page); // the tip is gone by now, so the button has moved
+    }
+    await sleep(25);
+  }
+  await set(false);
+  await sleep(250);
+  const st = await S(page);
+  const got = st.crucible[l0.metal];
+  check(!st.ores[id] && got > 0, `after 30 s the metal is in the crucible (${got} mm³ of ${before})`);
+  check(!!last && Math.abs(got - before * (1 - 0.025 * (last.out / 1000))) <= before * 0.01, `only time outside the green burned metal off (${(last.out / 1000).toFixed(2)} s)`);
+  check(got > before * 0.93, `steady hands keep at least 93% (${((100 * got) / before).toFixed(1)}%)`);
+  await shot(page, `${label}-smelt-done`);
+  await tapLocator(page, input, page.locator('.next-step'));
+  await page.waitForFunction(() => window.facetfall.app.current === 'cast');
+  await sleep(200);
+  return { metal: l0.metal, got };
+}
+
+async function castAll(page, input, { metal, got }, { label, mobile }) {
+  section = `${label} cast`;
+  if (mobile) await tipCheck(page, section, '.bench-canvas');
+  await shot(page, `${label}-cast`);
+  // drag the slider to about a third: any amount makes an ingot
+  const sl = await page.locator('.amount').boundingBox();
+  await input.down(sl.x + sl.width - 12, sl.y + sl.height / 2);
+  for (let i = 1; i <= 8; i++) await input.move(sl.x + sl.width - 12 - (sl.width * 0.66 * i) / 8, sl.y + sl.height / 2);
+  await input.up();
+  await sleep(80);
+  const size = Number(await page.locator('.amount').inputValue());
+  check(size > got * 0.15 && size < got * 0.55, `the slider sets the size of the ingot (${size} of ${got} mm³)`);
+  await tapLocator(page, input, page.locator('.cast-btn'));
+  await sleep(200);
+  let st = await S(page);
+  const ingot = Object.values(st.ingots)[0];
+  check(!!ingot && ingot.volume === size && st.crucible[metal] === got - size, `the ingot took exactly that much (${ingot && ingot.volume}, ${st.crucible[metal]} left)`);
+  check((await page.locator('.cast-result').textContent()).includes(coinText(ingotCoins(metal, size))), 'the panel shows what the ingot sells for');
+  await page.waitForTimeout(700);
+  await shot(page, `${label}-cast-pour`);
+  await sleep(900);
+  // melt it back
+  await tapLocator(page, input, page.locator('.cast-result button', { hasText: 'Cast more' }));
+  await sleep(120);
+  await tapLocator(page, input, page.locator('.melt-btn'));
+  await page.waitForSelector('.ingot-dialog[open]');
+  await sleep(100);
+  await shot(page, `${label}-melt-dialog`);
+  await tapLocator(page, input, page.locator(`.shape-card[data-ingot="${ingot.id}"]`));
+  await sleep(150);
+  st = await S(page);
+  check(Object.keys(st.ingots).length === 0 && st.crucible[metal] === got, 'melting the ingot gives all of its metal back');
+  // jewellery: too little metal means it cannot be picked
+  await tapLocator(page, input, page.locator('.item-choice'));
+  await page.waitForSelector('.item-dialog[open]');
+  await sleep(120);
+  await shot(page, `${label}-item-dialog`);
+  const cards = await page.locator('.item-dialog .shape-card').evaluateAll((els) => els.map((e) => ({ item: e.dataset.item, off: e.disabled, note: e.querySelector('.shape-note').textContent })));
+  check(cards.length === 13, `ingot and 12 pieces to cast (${cards.length})`);
+  check(cards.slice(1).every((c) => c.off === Number(c.note) * 1000 > got), 'a piece can be picked exactly when there is enough metal for it');
+  await tapLocator(page, input, page.locator('.shape-card[data-item="ring"]'));
+  await sleep(120);
+  await tapLocator(page, input, page.locator('.cast-btn'));
+  await sleep(200);
+  st = await S(page);
+  const ring = Object.values(st.pieces)[0];
+  check(!!ring && ring.item === 'ring' && ring.volume === RING.volume && st.crucible[metal] === got - RING.volume, `a ring takes 0.60 cm³ (${st.crucible[metal]} left)`);
+  const worth = Math.round(((METAL_COINS[metal] * RING.volume) / 1000) * 1.6) + RING.work;
+  check((await page.locator('.cast-result').textContent()).includes(coinText(worth)), `an empty ${metal} ring is worth ${worth}`);
+  await sleep(1900);
+  await shot(page, `${label}-cast-ring`);
+  await tapLocator(page, input, page.locator('.cast-result button', { hasText: 'Set gems' }));
+  await page.waitForFunction(() => window.facetfall.app.current === 'set');
+  await sleep(200);
+  return { ring: ring.id, worth };
+}
+
+/** Finished gems made through the rules: this run is about setting them. */
+const makeGems = (page, n) =>
+  page.evaluate((n) => {
+    const { game: g, probe } = window.facetfall;
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      const t = performance.now();
+      g.mineTap(t - 10500);
+      for (let i = 0; i < 70; i++) g.mineTap(t - 100);
+      const id = g.extract(t).stone.id;
+      for (let i = 0; i < 1024 && g.stone(id).stage !== 'rough'; i++) {
+        const c = probe.classify(id, i % 32, i >> 5);
+        if (c && c.kind === 'rock') g.strike(id, i % 32, i >> 5);
+      }
+      g.chooseShape(id, ['round', 'pear', 'octagon'][k % 3]);
+      while (g.stone(id).stage !== 'cut') g.commitFacet(id, g.zoneFor(g.stone(id)).perfectStart);
+      for (let p = 0; p < 3; p++) {
+        if (p) g.selectPad(id, p);
+        while (g.stone(id).polish.passes === p) g.rub(id, 0.5);
+      }
+      g.keep(id);
+      out.push(id);
+    }
+    return out;
+  }, n);
+
+/** Read the bar on screen: which steps are green, straight from its pixels. */
+const greenSteps = (page) =>
+  page.evaluate(() => {
+    const c = document.querySelector('.hold-surface canvas');
+    const steps = 30;
+    const cw = (c.width - 4) / steps;
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const out = [];
+    for (let k = 0; k < steps; k++) {
+      const i = (6 * c.width + Math.floor(2 + (k + 0.5) * cw)) * 4;
+      if (d[i + 1] > 150 && d[i] < 140) out.push(k);
+    }
+    return out;
+  });
+
+/** One bar with a real hold, let go on green. */
+async function greenBar(page, input) {
+  const green = await greenSteps(page);
+  const hb = await holdButton(page);
+  await input.down(hb.x, hb.y);
+  await page.waitForFunction((t) => (window.facetfall.probe.setStep() ?? -1) >= t, green[0], { polling: 'raf', timeout: 5000 }).catch(() => {});
+  await input.up();
+  await sleep(80);
+  return green.length;
+}
+
+async function setGems(page, input, { ring, worth }, { label, mobile }) {
+  section = `${label} set`;
+  check(/No gems/.test(await page.locator('.gem-choice').textContent()) && (await page.locator('.hold-btn').isDisabled()), 'without a finished gem there is nothing to set');
+  await shot(page, `${label}-set-empty`);
+  const [gem] = await makeGems(page, 1);
+  await sleep(100);
+  await tapLocator(page, input, page.locator('.gem-choice'));
+  await page.waitForSelector('.gem-dialog[open]');
+  await sleep(100);
+  await shot(page, `${label}-gem-dialog`);
+  await tapLocator(page, input, page.locator(`.shape-card[data-gem="${gem}"]`));
+  await sleep(200);
+  if (mobile) await tipCheck(page, section, '.seat-canvas');
+  // both ways can be looked at before the first bar
+  await tapLocator(page, input, page.locator('.style-btn[data-style="flush"]'));
+  await sleep(120);
+  const hard = await greenSteps(page);
+  await tapLocator(page, input, page.locator('.style-btn[data-style="prong"]'));
+  await sleep(120);
+  const easy = await greenSteps(page);
+  check(easy.length === 6 && hard.length === 2, `prongs have a wide green, flush hardly any (${easy.length} and ${hard.length} steps)`);
+  await shot(page, `${label}-set-ready`);
+  // a cancelled hold changes nothing
+  const hb = await holdButton(page);
+  await input.down(hb.x, hb.y);
+  await sleep(120);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await input.up();
+  await sleep(120);
+  check((await S(page)).pieces[ring].slots[0].bars.length === 0, 'a hold that is broken off sets nothing');
+  for (let i = 0; i < 4; i++) {
+    await greenBar(page, input);
+    const s = (await S(page)).pieces[ring].slots[0];
+    check(s.stoneId === gem && s.style === 'prong' && s.bars.length === i + 1 && s.bars[i] === 'perfect', `prong ${i + 1} bent on green (${s.bars.join(', ')})`);
+    if (i === 1) {
+      await shot(page, `${label}-set-half`);
+      check((await page.locator('.styles').isHidden()) && (await page.locator('.gem-choice').isHidden()), 'the first prong locks the gem and the setting');
+      // half set, then away and back
+      await go(page, input, 'market', mobile);
+      await tapLocator(page, input, page.locator('.chip[data-tab="sell"]'));
+      await sleep(100);
+      check(await page.locator(`.rows .row[data-id="${ring}"] .trade-btn`).isDisabled(), 'a ring with a half-set gem cannot be sold');
+      check((await page.locator(`.rows .row[data-id="${gem}"]`).count()) === 0, 'and its gem is no longer for sale by itself');
+      await go(page, input, 'forge', mobile);
+      await sleep(100);
+    } else await sleep(800);
+  }
+  await sleep(200);
+  const st = await S(page);
+  const alone = sellPrice(st.stones[gem].species, scoreOf(st.stones[gem]));
+  const total = worth + Math.round(alone * 1.24);
+  check((await page.locator('.set-side .value-line').textContent()).includes(coinText(total)), `four good prongs add 24% to the gem: ${worth} + ${alone} × 1.24 = ${total}`);
+  await shot(page, `${label}-set-done`);
+  // sell it from the collection, once
+  await tapLocator(page, input, page.locator('.set-side button', { hasText: 'See it' }));
+  await page.waitForFunction(() => window.facetfall.app.current === 'collection');
+  await sleep(150);
+  const detail = await page.locator('.detail-panel').textContent();
+  check(/ring/i.test(detail) && /Prongs \+24%/.test(detail) && detail.includes(coinText(total)), 'the collection shows the ring, its setting and its price');
+  await shot(page, `${label}-collection-ring`);
+  const sell = await page.locator('.detail-foot button').boundingBox();
+  const c = at(sell, 0.5, 0.5);
+  await input.tap(c.x, c.y);
+  await input.tap(c.x, c.y);
+  await sleep(250);
+  const st2 = await S(page);
+  check(st2.coins === st.coins + total && !st2.pieces[ring] && !(st2.stones[gem] && st2.stones[gem].owner === 'player'), `the ring sold once, gem and all, for ${total}`);
+}
+
+/** The rest of the forge: a wrong method, a flush setting that goes wrong, selling an ingot. */
+async function forgeRest(page, input, { label, mobile }) {
+  const ids = await page.evaluate(() => {
+    const { game: g, app, probe } = window.facetfall;
+    const f = g.forge;
+    g.state.coins = 50000;
+    const offer = f.offers()[0];
+    f.buyOre(offer.id);
+    const l = f.lot(offer.id);
+    for (let i = 0; i < 1024 && l.stage === 'raw'; i++) if (!l.crush.removed.includes(probe.orePatch(l.id, i % 32, i >> 5))) f.crush(l.id, i % 32, i >> 5);
+    while (l.stage === 'gravel') f.grind(l.id, 1);
+    while (l.stage === 'dust') f.sift(l.id, { travel: 2, spill: 0 });
+    g.setActive('separate', l.id);
+    app.go('separate');
+    return { lot: l.id };
+  });
+  await sleep(200);
+  await separateOre(page, input, ids.lot, { label, mobile, right: false });
+  section = `${label} flush`;
+  const metal = (await lotOf(page, ids.lot)).metal;
+  const [gem] = await makeGems(page, 1);
+  const piece = await page.evaluate((metal) => {
+    const { game: g, app } = window.facetfall;
+    g.state.crucible[metal] = 3000;
+    const p = g.forge.cast(metal, 'pendant').piece.id;
+    g.forge.cast(metal, 'ingot', 1500);
+    g.setActive('set', p);
+    app.go('set');
+    return p;
+  }, metal);
+  await sleep(200);
+  await tapLocator(page, input, page.locator('.gem-choice'));
+  await page.waitForSelector('.gem-dialog[open]');
+  await tapLocator(page, input, page.locator(`.shape-card[data-gem="${gem}"]`));
+  await sleep(100);
+  await tapLocator(page, input, page.locator('.style-btn[data-style="flush"]'));
+  await sleep(100);
+  await shot(page, `${label}-flush`);
+  const hb = await holdButton(page);
+  await input.tap(hb.x, hb.y); // let go at once: always red
+  await sleep(200);
+  const st = await S(page);
+  const s = st.pieces[piece].slots[0];
+  check(s.style === 'flush' && s.bars.length === 1 && s.bars[0] === 'rough', 'flush takes one bar, and letting go at once is a miss');
+  const alone = sellPrice(st.stones[gem].species, scoreOf(st.stones[gem]));
+  const empty = Math.round(((METAL_COINS[metal] * 900) / 1000) * 1.6) + 38;
+  check((await page.locator('.set-side .value-line').textContent()).includes(coinText(empty + Math.round(alone * 0.7))), 'a rough rim takes 30% off the gem');
+  await sleep(800);
+  await shot(page, `${label}-flush-rough`);
+  section = `${label} ingot sale`;
+  await go(page, input, 'collection', mobile);
+  await tapLocator(page, input, page.locator('.chip[data-tab="ingots"]'));
+  await sleep(100);
+  await shot(page, `${label}-collection-ingots`);
+  await go(page, input, 'market', mobile);
+  await tapLocator(page, input, page.locator('.chip[data-tab="sell"]'));
+  await sleep(100);
+  const ingot = Object.values(st.ingots)[0];
+  const btn = page.locator(`.rows .row[data-id="${ingot.id}"] .trade-btn`);
+  await btn.scrollIntoViewIfNeeded();
+  await sleep(100);
+  const price = ingotCoins(metal, 1500);
+  check((await btn.textContent()).includes(coinText(price)), `an ingot sells for its metal (${price})`);
+  const c = at(await btn.boundingBox(), 0.5, 0.5);
+  await input.tap(c.x, c.y);
+  await input.tap(c.x, c.y);
+  await sleep(200);
+  const st2 = await S(page);
+  check(st2.coins === st.coins + price && !st2.ingots[ingot.id], `sold once (${st.coins} → ${st2.coins})`);
+  await shot(page, `${label}-market-metal`);
+  await page.reload();
+  await page.waitForFunction(() => !!window.facetfall);
+  const st3 = await S(page);
+  check(JSON.stringify([st3.coins, st3.ores, st3.crucible, st3.ingots, st3.pieces]) === JSON.stringify([st2.coins, st2.ores, st2.crucible, st2.ingots, st2.pieces]), 'ore, metal and jewellery survive a reload');
+}
+
+/** The whole forge with real input: raw ore from the market to a ring with a gem, sold. */
+async function forgeRun(browser, mobile) {
+  const label = mobile ? 'forge phone' : 'forge';
+  const ctx = await browser.newContext(mobile ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: DSF, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 800 }, deviceScaleFactor: DSF });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const input = new Input(page, mobile, mobile ? await ctx.newCDPSession(page) : null);
+  await page.goto(`${BASE}?reset#mine`);
+  await page.waitForFunction(() => !!window.facetfall);
+  await sleep(300);
+  section = label;
+  await go(page, input, 'forge', mobile);
+  check(/No ore/.test(await page.locator('.empty-state').textContent()), 'an empty forge says where to get ore');
+  const o = { label, mobile };
+  const id = await buyOre(page, input, o);
+  await crushOre(page, input, id, o);
+  await grindOre(page, input, id, o);
+  await siftOre(page, input, id, o);
+  await separateOre(page, input, id, { ...o, right: true });
+  await tapLocator(page, input, page.locator('.next-step'));
+  await page.waitForFunction(() => window.facetfall.app.current === 'smelt');
+  await sleep(200);
+  const metal = await smeltOre(page, input, id, o);
+  await setGems(page, input, await castAll(page, input, metal, o), o);
+  await forgeRest(page, input, o);
+  section = label;
+  check(errors.length === 0, `no page errors ${errors.length ? JSON.stringify(errors) : ''}`);
+  await ctx.close();
+}
+
+/** Every bench on phones of several sizes: all of it on screen, first visit with its tip and after. */
+async function forgePhonesRun(browser) {
+  await Promise.all(
+    [[390, 664], [360, 640], [412, 732], [430, 932]].map(async ([width, height]) => {
+      const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: DSF, hasTouch: true, isMobile: true });
+      const page = await ctx.newPage();
+      const name = `${width}x${height}`;
+      const look = async (what, art) => {
+        await sleep(220);
+        await page.screenshot({ path: path.join(OUT, `phone-${name}-${what}.png`) });
+        section = 'forge phones';
+        const r = await page.evaluate(() => {
+          const v = document.querySelector('.view');
+          return { wide: document.querySelector('.app').scrollWidth - innerWidth, down: v.scrollHeight - v.clientHeight, across: v.scrollWidth - v.clientWidth };
+        });
+        check(r.wide <= 0 && r.across <= 1 && r.down <= 1, `${name} ${what}: everything fits (${JSON.stringify(r)})`);
+        await layoutCheck(page, `${name} ${what}`);
+        section = 'forge phones';
+        if (art) await tipCheck(page, `${name} ${what}`, art);
+      };
+      await page.goto(`${BASE}?reset#market`);
+      await page.waitForFunction(() => !!window.facetfall);
+      const gems = await makeGems(page, 3);
+      await page.evaluate(() => {
+        const { game: g, app, probe } = window.facetfall;
+        const f = g.forge;
+        g.state.coins = 99999;
+        const lots = [0, 1, 2, 3].map(() => f.offers()[0]).map((o, i) => f.offers()[i]);
+        for (const o of lots) f.buyOre(o.id);
+        window.T = {
+          lots,
+          to(l, stage) {
+            for (let i = 0; i < 1024 && l.stage === 'raw' && stage !== 'raw'; i++) if (!l.crush.removed.includes(probe.orePatch(l.id, i % 32, i >> 5))) f.crush(l.id, i % 32, i >> 5);
+            while (l.stage === 'gravel' && stage !== 'gravel') f.grind(l.id, 1);
+            while (l.stage === 'dust' && stage !== 'dust') f.sift(l.id, { travel: 2, spill: 0 });
+            if (l.stage === 'sifted' && stage === 'concentrate') f.separate(l.id, 'pan');
+          },
+        };
+        app.go('crush');
+      });
+      await look('crush', '.crush-canvas');
+      for (const [view, stage] of [['grind', 'gravel'], ['sieve', 'dust'], ['separate', 'sifted'], ['smelt', 'concentrate']]) {
+        await page.evaluate(({ view, stage }) => {
+          for (const l of window.T.lots.slice(0, 3)) window.T.to(l, stage);
+          window.facetfall.app.go(view);
+        }, { view, stage });
+        await look(view, '.bench-canvas');
+        // the same bench on a later visit: no tip, and the queue in its place
+        await page.evaluate((view) => {
+          window.facetfall.app.tips.mark(view);
+          window.facetfall.app.go('mine');
+          window.facetfall.app.go(view);
+        }, view);
+        await look(`${view}-later`);
+      }
+      await page.evaluate(() => {
+        const { game: g, app } = window.facetfall;
+        g.state.crucible.gold = 20000;
+        g.state.crucible.silver = 4000;
+        app.go('cast');
+        g.setActive('cast', 'gold');
+      });
+      await look('cast', '.bench-canvas');
+      await page.locator('.item-choice').tap();
+      await page.waitForSelector('.item-dialog[open]');
+      await look('item-dialog');
+      const d = await page.evaluate(() => {
+        const r = document.querySelector('.item-dialog').getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
+      });
+      check(d, `${name}: the whole list of pieces is on screen`);
+      await page.locator('.shape-card[data-item="necklace"]').tap();
+      await look('cast-necklace');
+      await page.evaluate(() => window.facetfall.game.forge.cast('silver', 'ingot', 900));
+      await look('cast-with-ingot');
+      await page.locator('.cast-btn').tap();
+      await look('cast-done');
+      await page.locator('.cast-result button', { hasText: 'Set gems' }).tap();
+      await page.locator('.gem-choice').tap();
+      await page.waitForSelector('.gem-dialog[open]');
+      await page.locator(`.shape-card[data-gem="${gems[0]}"]`).tap();
+      await look('set', '.seat-canvas');
+      await page.evaluate((gem) => {
+        const { game: g, app } = window.facetfall;
+        app.tips.mark('set');
+        app.go('mine');
+        app.go('set');
+        const p = g.forge.pieces()[0];
+        for (let i = 0; i < 4; i++) g.forge.setBar(p.id, 0, gem, 'prong', 12);
+      }, gems[0]);
+      await look('set-second-slot');
+      await page.locator('.gem-choice').tap();
+      await page.waitForSelector('.gem-dialog[open]');
+      await page.locator(`.shape-card[data-gem="${gems[1]}"]`).tap();
+      await look('set-second-gem');
+      await page.evaluate(() => {
+        const { app } = window.facetfall;
+        app.collectionTab = 'jewellery';
+        app.go('collection');
+      });
+      await look('collection');
+      await page.evaluate(() => {
+        const { app } = window.facetfall;
+        app.marketTab = 'sell';
+        app.go('market');
+      });
+      await look('market-sell');
+      await ctx.close();
+    }),
+  );
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const server = await startServer();
@@ -1327,6 +2006,9 @@ async function nextRun(browser) {
     if (!ONLY || ONLY === 'reduced') await reducedMotionRun(browser);
     if (!ONLY || ONLY === 'next') await nextRun(browser);
     if (!ONLY || ONLY === 'phones') await phonesRun(browser);
+    if (!ONLY || ONLY === 'forge') await forgeRun(browser, false);
+    if (!ONLY || ONLY === 'forge-mobile') await forgeRun(browser, true);
+    if (!ONLY || ONLY === 'forge-phones') await forgePhonesRun(browser);
   } catch (e) {
     failures++;
     console.error(`  FAIL ${section}: ${e && e.stack ? e.stack : e}`);

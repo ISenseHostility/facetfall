@@ -68,7 +68,7 @@ export class SieveView extends OreBench {
   }
 
   override layout(l: Layout): void {
-    this.gauge.layout(STEPS, l.mobile ? 4 : 5, l.mobile ? l.stageW - 12 : Math.min(480, l.stageW - 380));
+    this.gauge.layout(STEPS, l.mobile ? 4 : 5, l.mobile ? l.stageW - 12 : Math.min(480, l.stageW - 420));
     super.layout(l);
   }
 

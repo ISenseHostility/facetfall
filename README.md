@@ -2,11 +2,13 @@
 
 A pixel-art gem workshop for the browser. Mine a sealed stone, smash its shell,
 cut it facet by facet, polish it through finer grits, then keep or sell that
-exact gem.
+exact gem. Or set it: buy raw ore, work it down to pure metal at the forge, cast a
+ring or a crown and fix your gems in it.
 
 **Speed sets potential. Care preserves it.** How fast you tap the wall sets a
 stone's ceiling (its `maxScore`). Every later mistake subtracts from it, and
-nothing gives points back.
+nothing gives points back. Ore works the same way: its grade sets how much metal is
+in the lump, and every step can only lose some.
 
 ## Setup
 
@@ -47,8 +49,8 @@ Portainer has credentials for `registry.jarno.cc`.
 
 ## How to play
 
-Every screen says what to do next, on most of them in a line at the bottom. Mine, Smash, Cut
-and Polish show a short tip the first time; *≡ → Show tips again* brings the tips back. On a
+Every screen says what to do next, on most of them in a line at the bottom. Mine, Smash, Cut,
+Polish and every bench of the forge show a short tip the first time; *≡ → Show tips again* brings the tips back. On a
 phone the tip is a strip above the art, so it covers nothing; close it with ✕, or it goes away
 once the job is done.
 
@@ -61,8 +63,9 @@ ignored until the first one is lifted, and pinch zoom is off.
 | **Smash** | Tap a piece of shell to knock that whole patch off. Hitting gem that is already exposed costs **−5**. Tapping empty space does nothing. The species shows once the shell starts to open. Each species has its own rough crystal shape, so you can tell them apart without relying on colour. Rubies and diamonds get a gold **Very rare** tag when they are revealed, and the pink diamond a pink **Ultra rare** one. | Tap / click |
 | **Cut** | **Choose a cut** opens a grid with all 20 cuts, drawn in your gem's own colours (the number of facets is in brackets): round brilliant (12), oval (12), princess (4), cushion (12), radiant (8), emerald cut (8), asscher (8), baguette (4), pear (10), heart (10), cabochon (10), marquise (8), trillion (9), rose (12), briolette (8), Portuguese (16), old mine (8), square (4), hexagon (6) or octagon (8). The cut locks on the first facet. Press and hold: the marker sweeps along the bar. Release on green for a perfect facet. Orange, the first half of the zone, gives an okay facet (**−2**). Release on red and the facet is rough (**−4**). Only rough facets leave a visible flaw on the gem. Under the bar, green is underlined solid and orange dotted, and each facet's pip shows ✓, ≈ or ✕, so you can tell them apart without colour. There are no retries. | Hold the button or the bar, or hold Space or Enter on the button. You may slide off before letting go. |
 | **Polish** | Rub back and forth or in circles over the gem. Each pass needs about six gem widths of real movement. When a pass is done, pick the next finer pad yourself: 400 Coarse → 1000 Medium → 3000 Fine. Going back to a coarser pad resets all polish to dull and costs **−2, −4, −6…** for the 1st, 2nd, 3rd backward switch. | Press and drag on the gem |
-| **Market** | Buy finished gems from the merchant or sell your own. Every offer shows species, shape, score, grade and the exact price. | Tap |
-| **Collection** | Kept and bought gems, 12 per page, with the full history of each and a Sell button. | Tap |
+| **Forge** | Turn raw ore into metal and metal into jewellery, on seven benches. See [The forge](#the-forge). | |
+| **Market** | *Gems* and *Ore* are what the merchant offers, *Sell* is everything of yours that can go: gems, jewellery and ingots. Every line shows what it is, its grade or volume and the exact price. | Tap |
+| **Collection** | Your gems, jewellery and ingots, 12 per page, with the details of each and a Sell button. From here you can also set gems in a piece or melt an ingot. | Tap |
 
 **Grades:** S 95–100, A 85–94, B 70–84, C 55–69, D 40–54, F 0–39.
 
@@ -103,6 +106,65 @@ The cut does not change the price.
 Worked example: 63 live taps give 90/A. One gem hit gives 85/A. Two red facets
 give 77/B. Two backward grit changes give 71/B. That ruby sells for 1,245.
 
+## The forge
+
+Seven benches in a row. The strip at the top of the screen shows them all, with the number of
+lots waiting at each. A lot can wait at any bench for as long as you like, and *Forge* in the
+menu takes you back to the bench you were at.
+
+| Bench | What you do | What it can cost |
+|---|---|---|
+| **Crush** | Tap the ore. Every blow turns one area into gravel, until all of it is gravel. | A blow on gravel scatters **2%** of the metal (20% at most). |
+| **Grind** | Press and rub the pestle round the mortar: gravel → grit → sand → dust. The dust is rock and ore mixed. | Nothing |
+| **Sieve** | Drag the sieve left and right and keep the marker on green. Too slow and hardly anything falls through. | Shaking too hard throws dust off, metal included (45% at most). |
+| **Separate** | Choose panning, magnet or froth flotation. Each metal has one method that works. You can look at all three first, but you only get one try. | The wrong method loses **75%** of what is left. |
+| **Smelt** | Hold to blow air, which heats the furnace; let go and it cools. The green starts at the metal's melting point. Stay in it for 30 seconds. The clock starts when you first reach the green, and stops while you are away. | **2.5%** per second outside the green. |
+| **Cast** | Choose a metal and what to make. An ingot takes any amount, jewellery takes a fixed volume. Ingots can be sold, stored, or melted back without loss. | Nothing |
+| **Set** | Choose a slot, a finished gem and a setting. Now, or any time later. | See below |
+
+**Grades** of ore say how much of the lump is metal: S 45%, A 35%, B 26%, C 18%, D 11%. Lumps
+are 8 to 16 cm³. The merchant always has eight; two of them change every time you smelt.
+
+**Metals**
+
+| Metal | Method that works | Melts at | Ingot price per cm³ |
+|---|---|---|---|
+| Iron | magnet | 1538 °C | 12 |
+| Copper | froth flotation | 1085 °C | 18 |
+| Cobalt | magnet | 1495 °C | 32 |
+| Silver | froth flotation | 962 °C | 70 |
+| Platinum | panning | 1768 °C | 320 |
+| Gold | panning | 1064 °C | 420 |
+
+Ore costs 60% of what all the metal in it sells for.
+
+**Jewellery** sells for 1.6 × its metal, plus the work, plus its gems:
+
+| Piece | Metal | Gem slots | Work |
+|---|---|---|---|
+| Charm | 0.40 cm³ | – | 16 |
+| Band | 0.50 cm³ | – | 20 |
+| Ring | 0.60 cm³ | 1 | 25 |
+| Earrings | 0.80 cm³ | 2 | 34 |
+| Pendant | 0.90 cm³ | 1 | 38 |
+| Trilogy ring | 1.00 cm³ | 3 | 42 |
+| Brooch | 1.20 cm³ | 1 | 50 |
+| Chain | 1.50 cm³ | – | 65 |
+| Bracelet | 2.20 cm³ | 3 | 95 |
+| Necklace | 3.00 cm³ | 3 | 135 |
+| Armband | 4.50 cm³ | 3 | 210 |
+| Crown | 8.00 cm³ | 3 | 400 |
+
+Every slot is optional. A piece can be sold with empty slots, but not with a gem half set.
+
+**Setting** uses the timing bar from Cut and changes the price of the gem in that slot. The
+first bar locks the gem and the setting. There are no retries.
+
+| Setting | Bars | Green | Orange | Red |
+|---|---|---|---|---|
+| **Prongs** | 4, one per prong. The marker is slow and a third of the bar is good. | +6% each (+24% in all) | +2% each | −8% each |
+| **Flush** | 1. The marker is fast and only three steps are good. | +60% | +25% | −30% |
+
 ## Balance settings
 
 Every tunable number is in [`src/core/balance.ts`](src/core/balance.ts):
@@ -114,17 +176,23 @@ Every tunable number is in [`src/core/balance.ts`](src/core/balance.ts):
 - `rarity`: how often each species is mined or stocked (weights out of 1000)
 - `veryRare`, `ultraRare`: species tagged *Very rare* or *Ultra rare* when their shell opens
 - `market`: starting coins, base prices, price curve, buy markup, merchant stock size and score range
+- `market.metal`: what a cm³ of each metal sells for
+- `ore`: metal per grade, how often grades and metals turn up, lump sizes, asking price, stock
+- `crush`, `grind`, `sieve`, `separate`: work per step, speed limits of the sieve, what mistakes cost
+- `smelt`: time, width of the green, how fast the furnace heats and cools, loss per second
+- `cast`, `set`: what jewellery adds to its metal; sweep, zone and price effect of both settings
 - `collection`: page size and capacity
 
 Grade bands are next to them in `GRADE_BANDS`. The rules read these values and
-the views only display them.
+the views only display them. Methods, melting points, volumes and gem slots are in
+[`src/core/metal.ts`](src/core/metal.ts).
 
 ## Saves
 
-- The save lives in `localStorage` under **`facetfall.save`** (versioned, currently `version: 1`).
+- The save lives in `localStorage` under **`facetfall.save`** (versioned, currently `version: 2`; saves from before the forge load as they are).
   It is written after every committed action (a stone extracted, a patch broken, a facet cut,
-  a pad changed, a trade). Polishing progress in between is written every second and when the
-  page is hidden or closed.
+  a pad changed, a lump crushed, a piece cast, a trade). Progress in between (polishing, grinding,
+  sieving, smelting) is written every second and when the page is hidden or closed.
 - **Reset:** *≡ → Reset save → Yes, reset*, or open the game with `?reset` in the URL, or delete
   the `facetfall.save` key in your browser's dev tools.
 - A save that cannot be read is copied to `facetfall.save.corrupt` before a new workshop starts,
@@ -133,8 +201,8 @@ the views only display them.
 
 ## Assets
 
-The shipped PNGs in `public/assets/` and the hit masks in `src/generated/masks.ts` are
-generated and committed. The game itself needs no Python.
+The shipped PNGs in `public/assets/`, the hit masks in `src/generated/masks.ts` and the ore masks,
+metal colours and gem slots in `src/generated/metals.ts` are generated and committed. The game itself needs no Python.
 
 To regenerate them (Python 3 with `numpy` and `Pillow`):
 
@@ -159,6 +227,9 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
   - the cut geometry in `src/generated/masks.ts`, which the game uses to cut and to draw flaws
   - the grit pads
   - pixel masks that match the PNGs exactly, so hit tests use the same pixels you see
+- `art-src/metals.py` draws everything for the forge: raw ore (`ores.png`, one outline per lump
+  shape), the pieces (`castings.png`, one cell per metal and piece), the tools of every bench, their
+  icons and two backgrounds. Gravel, dust, molten metal and set gems are drawn by the game itself.
 - The script checks that every rough fits inside every shell and holds every cut, and that each
   cut's outline is the same for all species.
 - Regenerating is deterministic. Running it on this tree reproduces the committed files byte for byte.
@@ -169,7 +240,7 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
 
 ```sh
 npm run typecheck  # strict TypeScript
-npm test           # Vitest: rules, saves, assets (89 tests)
+npm test           # Vitest: rules, saves, assets (125 tests)
 npm run build && npm run e2e   # browser play-through
 ```
 
@@ -189,7 +260,11 @@ npm run build && npm run e2e   # browser play-through
   rarest; ruby and diamond are tagged *Very rare* and the pink diamond, about 1 stone in 500,
   *Ultra rare*; the rarity-weighted average price stays near 180.
 - **Full example:** 63 taps → 90/A → 85/A → 77/B → 71/B → ruby sells for 1,245, with one wallet credit.
-- **Assets:** masks equal the PNG alpha (atlas cells included); clean facets carve exactly the shipped
+- **Forge:** buying; every area of every lump can be crushed; losses of each step and their limits; the
+  sieve judges speed the same at any pointer rate; each metal's method; a player with ordinary
+  reactions keeps the furnace in the green for every metal; volumes add up to the last mm³; both
+  settings and how hard they are; old saves; damaged saves; the whole line from ore to a sold ring.
+- **Assets:** masks equal the PNG alpha (atlas cells included); ore masks and gem slots match the forge art; clean facets carve exactly the shipped
   outline of every cut; every rough holds every cut; the wall has no geode or gem colours.
 
 **`npm run e2e`** ([`scripts/e2e.cjs`](scripts/e2e.cjs)) plays the whole game in Chromium:
@@ -200,6 +275,8 @@ npm run build && npm run e2e   # browser play-through
 - **Next rough:** cuts gems back to back without leaving the bench, by touch and by mouse.
 - **Phone sizes:** a first visit to every workbench on four screens from 360×640 to 430×932. The tips
   cover nothing, the hold button is in view and the cut grid fits without scrolling.
+- **Forge:** raw ore from the market to a sold ring with a gem in it, on a desktop and on a phone, then a
+  wrong method, a bad flush setting and an ingot sale. Every bench is also checked on the four phone sizes.
 - **Reduced motion:** a short extra run.
 - **Inputs are real** pointer and touch events. The page's `window.facetfall` handle is used only to
   read state and to choose where to aim.
@@ -215,7 +292,7 @@ Environment variables:
 | Variable | Effect |
 |---|---|
 | `E2E_URL` | Test an already running server instead of starting `vite preview` |
-| `E2E_ONLY` | Run one part only: `desktop`, `mobile`, `reduced`, `next` or `phones`. Parts can run at the same time, each with its own `E2E_PORT` and `E2E_OUT` |
+| `E2E_ONLY` | Run one part only: `desktop`, `mobile`, `reduced`, `next`, `phones`, `forge`, `forge-mobile` or `forge-phones`. Parts can run at the same time, each with its own `E2E_PORT` and `E2E_OUT` |
 | `E2E_PORT` | Port for its own `vite preview` (default 4179) |
 | `E2E_OUT` | Screenshot folder |
 | `E2E_DSF` | Device scale factor of the screenshots |
@@ -224,7 +301,8 @@ Environment variables:
 
 ```
 src/core/        rules, no DOM: balance, score, mining window, shell, cut, polish,
-                 market, save (versioned), hold controller, Game
+                 market, metal, sieve, furnace, setting, forge, save (versioned),
+                 hold controller, Game
 src/ui/          DOM/CSS chrome and Canvas 2D sprites; one view per screen
 src/generated/   masks and palettes written by the asset script
 public/assets/   shipped pixel art

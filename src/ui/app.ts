@@ -149,7 +149,7 @@ export class App {
     for (const n of NAV) {
       const b1 = h(
         'button',
-        { class: 'tab', type: 'button', 'data-view': n.id, onclick: () => this.go(n.id) },
+        { class: 'tab', type: 'button', 'data-view': n.id, 'aria-label': n.label, onclick: () => this.go(n.id) },
         h('img', { src: assetUrl(n.icon), alt: '', class: 'nav-icon' }),
         h('span', { class: 'tab-label' }, n.label),
         h('span', { class: 'badge', hidden: true }),
@@ -460,7 +460,7 @@ function installOneFinger(): void {
  */
 function installTouchTaps(): void {
   let down: { id: number; btn: HTMLButtonElement; x: number; y: number } | null = null;
-  let fired: { btn: HTMLButtonElement; t: number } | null = null;
+  let fired: { btn: HTMLButtonElement; t: number; x: number; y: number } | null = null;
   const buttonAt = (t: EventTarget | null): HTMLButtonElement | null =>
     t instanceof Element ? t.closest('button') : null;
   document.addEventListener(
@@ -482,7 +482,7 @@ function installTouchTaps(): void {
       const b = buttonAt(document.elementFromPoint(e.clientX, e.clientY));
       if (b !== d.btn || b.disabled || !b.isConnected) return;
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14) return;
-      fired = { btn: b, t: performance.now() };
+      fired = { btn: b, t: performance.now(), x: e.clientX, y: e.clientY };
       b.click();
     },
     true,
@@ -492,9 +492,9 @@ function installTouchTaps(): void {
     (e) => {
       if (!e.isTrusted || !fired) return;
       const recent = performance.now() - fired.t < 800;
-      // the pressed button may be gone by now (removed, or in a dialog that just closed);
-      // its late click then lands on whatever was underneath
-      const same = buttonAt(e.target) === fired.btn || fired.btn.offsetParent === null;
+      // The late click of a press lands on whatever is there by now: the pressed button is
+      // gone (removed, or in a dialog that just closed), or a dialog has opened on top of it.
+      const same = buttonAt(e.target) === fired.btn || fired.btn.offsetParent === null || Math.hypot(e.clientX - fired.x, e.clientY - fired.y) < 14;
       fired = null;
       if (recent && same) {
         e.stopPropagation();

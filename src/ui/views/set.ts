@@ -135,7 +135,7 @@ export class SetView implements View {
   layout(l: Layout): void {
     this.mobile = l.mobile;
     this.tip.place(l.mobile, this.el, this.wrap);
-    this.bar.layout(BALANCE.set.prong.steps, l.mobile ? 4 : 5, l.mobile ? l.stageW - 12 : Math.min(480, l.stageW - 380));
+    this.bar.layout(BALANCE.set.prong.steps, l.mobile ? 4 : 5, l.mobile ? l.stageW - 12 : Math.min(480, l.stageW - 420));
     const max = l.mobile ? Math.min((l.stageW - 24) / (SEAT + 32), (l.stageH - 420) / SEAT) : Math.min((l.stageW - 460) / (SEAT + 32), (l.stageH - 330) / SEAT);
     this.applyScale(Math.max(this.least, Math.min(7, artScale(max, l.mobile))));
     this.dirty = true;
