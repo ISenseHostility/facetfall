@@ -1884,7 +1884,7 @@ async function forgeRest(page, input, { label, mobile }) {
   check(s.style === 'flush' && s.bars.length === 1 && s.bars[0] === 'rough', 'flush takes one bar, and letting go at once is a miss');
   const alone = sellPrice(st.stones[gem].species, scoreOf(st.stones[gem]));
   const empty = Math.round(((METAL_COINS[metal] * 900) / 1000) * 1.6) + 38;
-  check((await page.locator('.set-side .value-line').textContent()).includes(coinText(empty + Math.round(alone * 0.7))), 'a rough rim takes 30% off the gem');
+  check((await page.locator('.set-side .value-line').textContent()).includes(coinText(empty + Math.round(alone * 0.8))), 'a rough rim takes 20% off the gem');
   await sleep(800);
   await shot(page, `${label}-flush-rough`);
   section = `${label} ingot sale`;

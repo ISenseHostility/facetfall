@@ -178,10 +178,13 @@ export const BALANCE = {
     prong: { bars: 4, sweepMs: 1500, steps: 30, zoneSteps: 10, okaySteps: 4, zoneMinStart: 4 },
     /** One bar, fast, with next to no room. */
     flush: { bars: 1, sweepMs: 900, steps: 30, zoneSteps: 3, okaySteps: 1, zoneMinStart: 6 },
-    /** What each bar does to the price of the gem in that slot. */
+    /**
+     * What each bar does to the price of the gem in that slot. Prongs hardly ever fail, so they
+     * are good for +24%. Flush often does, so it has to pay enough to be worth more on average.
+     */
     effect: {
       prong: { perfect: 0.06, okay: 0.02, rough: -0.08 },
-      flush: { perfect: 0.6, okay: 0.25, rough: -0.3 },
+      flush: { perfect: 0.8, okay: 0.4, rough: -0.2 },
     },
   },
 } as const;

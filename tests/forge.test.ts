@@ -425,6 +425,18 @@ describe('setting gems', () => {
       expect(flush.rough).toBeGreaterThan(cut.rough * 2);
     }
   });
+
+  it('flush adds more to a gem than prongs do, misses included', () => {
+    const gain = (style: SettingStyle, sd: number) => {
+      const { perfect, rough } = odds(style, sd);
+      const e = BALANCE.set.effect[style];
+      return barsFor(style) * (perfect * e.perfect + (1 - perfect - rough) * e.okay + rough * e.rough);
+    };
+    for (const sd of [20, 35, 60]) expect(gain('flush', sd), `timing off by ${sd} ms`).toBeGreaterThan(gain('prong', sd) * 1.1);
+    // even an okay rim beats four perfect prongs; a miss still costs
+    expect(BALANCE.set.effect.flush.okay).toBeGreaterThan(barsFor('prong') * BALANCE.set.effect.prong.perfect);
+    expect(BALANCE.set.effect.flush.rough).toBeLessThan(0);
+  });
 });
 
 describe('saves with metal in them', () => {

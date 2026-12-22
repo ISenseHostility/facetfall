@@ -170,7 +170,10 @@ first bar locks the gem and the setting. There are no retries.
 | Setting | Bars | Green | Orange | Red |
 |---|---|---|---|---|
 | **Prongs** | 4, one per prong. The marker is slow and a third of the bar is good. | +6% each (+24% in all) | +2% each | −8% each |
-| **Flush** | 1. The marker is fast and only three steps are good. | +60% | +25% | −30% |
+| **Flush** | 1. The marker is fast and only three steps are good. | +80% | +40% | −20% |
+
+Prongs are the safe +24%. Flush is the gamble that pays: with ordinary timing it adds more on average,
+misses included.
 
 ## Balance settings
 
@@ -248,7 +251,7 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
 
 ```sh
 npm run typecheck  # strict TypeScript
-npm test           # Vitest: rules, saves, assets (133 tests)
+npm test           # Vitest: rules, saves, assets (134 tests)
 npm run build && npm run e2e   # browser play-through
 ```
 
