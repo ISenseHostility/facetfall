@@ -145,7 +145,7 @@ h2 {
 .shape-card:focus-visible,
 .pad-btn:focus-visible,
 .slot-btn:focus-visible,
-.rail-step:focus-visible {
+.sign-step:focus-visible {
   outline: 3px dashed var(--gold);
   outline-offset: 2px;
 }
@@ -177,8 +177,8 @@ h2 {
   display: none;
 }
 
-/* seven tabs with their names only fit a small desktop with smaller icons */
-@media (max-width: 1500px) {
+/* a small desktop gets smaller icons */
+@media (max-width: 1200px) {
   .topbar {
     gap: 8px;
     padding: 0 12px 4px;
@@ -203,8 +203,8 @@ h2 {
   }
 }
 
-/* and here only the pictures do: the purse needs its room */
-@media (max-width: 1120px) {
+/* and here only the pictures: the purse needs its room */
+@media (max-width: 980px) {
   .tabs .tab-label {
     display: none;
   }
@@ -275,6 +275,8 @@ h2 {
 
 .stage {
   position: relative;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   overflow: hidden;
   background-color: var(--dark);
   background-repeat: no-repeat;
@@ -283,8 +285,8 @@ h2 {
 }
 
 .view {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  grid-row: 2;
   padding: 16px 20px 12px;
   /* last resort on unusual screens; the art shrinks first (App.fit) */
   overflow-x: hidden;
@@ -299,6 +301,136 @@ h2 {
   font-size: 16px;
   text-transform: uppercase;
   text-align: center;
+}
+
+/* ---------------------------------------------------------------- sign */
+
+/* A workshop's benches, on a board that hangs on two chains from the header's beam. */
+.sign {
+  --drop: 32px; /* the length of the chains */
+  grid-row: 1;
+  position: relative;
+  z-index: 3;
+  justify-self: center;
+  max-width: 100%;
+  padding-top: var(--drop);
+  transform-origin: 50% 0;
+  animation: hang 0.6s steps(10);
+}
+
+.reduced .sign {
+  animation: none;
+}
+
+@media (max-height: 700px) {
+  .sign {
+    --drop: 20px;
+  }
+}
+
+/* let down on its chains, with a little swing */
+@keyframes hang {
+  0% {
+    transform: translateY(-100%);
+  }
+  45% {
+    transform: translateY(8px) rotate(0.6deg);
+  }
+  70% {
+    transform: translateY(-4px) rotate(-0.4deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.sign + .view {
+  padding-top: 8px;
+}
+
+.sign-board {
+  display: flex;
+  gap: 4px;
+  border: 12px solid transparent;
+  border-width: 8px 12px;
+  border-image: var(--img-ui-sign) 3 fill / 12px / 0 repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 4px 0 rgba(7, 5, 12, 0.5));
+}
+
+/* the chain runs on above the edge of the stage, for when the sign swings */
+.sign-chain {
+  position: absolute;
+  top: -24px;
+  width: 20px;
+  height: calc(var(--drop) + 20px);
+  background: var(--img-ui-chain) repeat-y 0 100% / 20px 24px;
+  image-rendering: pixelated;
+}
+
+.sign-chain.left {
+  left: 24px;
+}
+
+.sign-chain.right {
+  right: 24px;
+}
+
+.sign-chain::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: -4px;
+  bottom: -16px;
+  width: 28px;
+  height: 20px;
+  background: var(--img-ui-hook) 0 0 / 28px 20px;
+}
+
+.sign-step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 6px;
+  border: 8px solid transparent;
+  background: none;
+  font-family: var(--label);
+  font-size: 16px;
+  text-transform: uppercase;
+  text-shadow: var(--outline);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sign-step.active {
+  border-image: var(--img-ui-tab) 2 fill / 8px;
+  color: var(--gold);
+}
+
+.sign-step:hover:not(.active) {
+  filter: brightness(1.2);
+}
+
+.sign-icon {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+
+/* at the foot of the picture: the hooks of the chains are along the top */
+.sign-step .badge {
+  top: auto;
+  bottom: -8px;
+  left: 14px;
+}
+
+/* seven benches with their names need a small desktop's whole width */
+@media (max-width: 1000px) {
+  .sign-forge .sign-label {
+    display: none;
+  }
 }
 
 /* ---------------------------------------------------------------- chrome */
@@ -469,13 +601,6 @@ h2 {
 
 .score-nums {
   font-size: 24px;
-  white-space: nowrap;
-}
-
-.stone-id {
-  font-family: var(--label);
-  font-size: 16px;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -819,11 +944,6 @@ h2 {
 
 .reward-line {
   font-size: 16px;
-}
-
-.reward-id {
-  font-size: 16px;
-  color: var(--muted);
 }
 
 /* ---------------------------------------------------------------- smash */
@@ -1454,7 +1574,7 @@ h2 {
 
 .pad-note-s {
   font-size: 16px;
-  min-height: 16px;
+  line-height: 18px; /* fixed: the font that lends us ⚠ is taller, and the felt must not shrink for it */
   white-space: nowrap;
 }
 
@@ -1493,6 +1613,20 @@ h2 {
   font-size: 16px;
   color: var(--muted);
   line-height: 1.25;
+}
+
+/* a low window: the gem on the felt speaks for itself */
+@media (max-height: 760px) {
+  .polish-side > .label,
+  .polish-side > .divider,
+  .polish-side .side-stone {
+    display: none;
+  }
+
+  .view-cut .facet-panel {
+    border-width: 12px;
+    border-image-width: 12px;
+  }
 }
 
 /* takes the side panel's place, so the finished gem stays in view */
@@ -1835,68 +1969,18 @@ h2 {
 .view-forge {
   display: grid;
   grid-template-columns: auto 380px;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: 1fr auto;
   justify-content: center;
   align-items: center;
   column-gap: 36px;
   row-gap: 4px;
 }
 
-.view-forge > .rail,
 .view-forge > .hint {
   grid-column: 1 / -1;
 }
 
-.rail {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-}
-
-.rail-step {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 48px;
-  padding: 0 6px;
-  border: 8px solid transparent;
-  background: rgba(23, 17, 31, 0.72);
-  background-clip: padding-box;
-  font-family: var(--label);
-  font-size: 16px;
-  text-transform: uppercase;
-  text-shadow: var(--outline);
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.rail-step.active {
-  border-image: var(--img-ui-tab) 2 fill / 8px;
-  color: var(--gold);
-}
-
-.rail-step:hover:not(.active) {
-  filter: brightness(1.2);
-}
-
-.rail-icon {
-  width: 32px;
-  height: 32px;
-  flex: none;
-}
-
-.rail-step .badge {
-  top: -10px;
-  left: auto;
-  right: -8px;
-}
-
 @media (max-width: 1000px) {
-  .rail-label {
-    display: none;
-  }
-
   .view-forge {
     column-gap: 16px;
   }
@@ -2151,7 +2235,7 @@ h2 {
 
 .amount-row {
   display: grid;
-  grid-template-columns: auto 1fr 88px;
+  grid-template-columns: auto 1fr minmax(88px, max-content);
   align-items: center;
   gap: 10px;
 }
@@ -2353,14 +2437,8 @@ h2 {
   padding: 0;
 }
 
-/* seven tabs: 2.5 screen pixels per art pixel, which is still whole on a phone's screen */
-.mobile .tabbar .nav-icon {
-  width: 40px;
-  height: 40px;
-}
-
 .mobile .tabbar .badge {
-  left: 28px;
+  left: 32px;
   top: -4px;
 }
 
@@ -2396,6 +2474,63 @@ h2 {
   pointer-events: auto;
 }
 
+.mobile .sign {
+  --drop: 16px;
+}
+
+.short .sign {
+  --drop: 8px;
+}
+
+.mobile .sign + .view {
+  padding-top: 6px;
+}
+
+.mobile .sign-board {
+  gap: 0;
+  border-width: 4px 12px;
+}
+
+.mobile .sign-chain.left {
+  left: 12px;
+}
+
+.mobile .sign-chain.right {
+  right: 12px;
+}
+
+@media (max-width: 380px) {
+  .mobile .view-smash .rock-left .pip {
+    width: 8px;
+  }
+
+  .mobile .sign-step {
+    padding: 0 4px;
+    border-width: 8px 4px;
+  }
+}
+
+/* seven pictures side by side on the narrowest phone */
+.mobile .sign-forge {
+  width: calc(100% - 8px);
+}
+
+.mobile .sign-forge .sign-step {
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  padding: 0;
+}
+
+.mobile .sign-forge .sign-label {
+  display: none;
+}
+
+.mobile .sign-forge .badge {
+  left: auto;
+  right: -4px;
+}
+
 .mobile .tip-card strong {
   margin-right: 8px;
 }
@@ -2422,6 +2557,16 @@ h2 {
   align-items: center;
   justify-content: flex-start;
   gap: 4px;
+}
+
+/* the panel at the foot of the screen, the wall in the middle of what is left */
+.mobile .mine-left {
+  flex: 1;
+  width: 100%;
+}
+
+.mobile .wall-wrap {
+  margin: auto 0;
 }
 
 .mobile .mine-status {
@@ -2490,12 +2635,12 @@ h2 {
   display: none;
 }
 
-.mobile .smash-side .queue-icons .icon-2x {
+.mobile .queue-icons .icon-2x {
   width: 32px;
   height: 32px;
 }
 
-.mobile .smash-side .queue-icons {
+.mobile .queue-icons {
   gap: 2px;
 }
 
@@ -2507,6 +2652,10 @@ h2 {
 .mobile .rock-left .pip {
   width: 12px;
   height: 12px;
+}
+
+.mobile .view-smash .rock-left > * {
+  flex: none;
 }
 
 .mobile .stone-sub {
@@ -2537,6 +2686,31 @@ h2 {
 .mobile .facet-panel {
   min-width: 0;
   width: 100%;
+}
+
+/* counter and gem on one line, the facets below */
+.mobile .view-cut .facet-panel {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.mobile .view-cut .facet-row {
+  display: contents;
+}
+
+.mobile .view-cut .facet-pips {
+  order: 1;
+  flex: 1 0 100%;
+}
+
+.mobile .view-cut .facet-pips:empty {
+  display: none;
+}
+
+.mobile .view-cut .shape-text {
+  margin-top: 0;
 }
 
 .mobile .facet-pips .pip {
@@ -2604,6 +2778,12 @@ h2 {
 
 .mobile .prog-row {
   grid-template-columns: 96px 1fr 50px;
+}
+
+/* "1000 pass" on one line, like "400 pass": the panel must not grow and push the felt */
+.mobile .polish-side .prog-row .label {
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 
 .mobile .polish-side > .label,
@@ -2750,29 +2930,6 @@ h2 {
   align-items: center;
   justify-content: flex-start;
   gap: 6px;
-}
-
-.mobile .rail {
-  width: 100%;
-  gap: 0;
-  justify-content: space-between;
-}
-
-.mobile .rail-step {
-  flex: 1;
-  justify-content: center;
-  min-height: 48px;
-  min-width: 0;
-  padding: 0;
-}
-
-.mobile .rail-label {
-  display: none;
-}
-
-.mobile .rail-step .badge {
-  top: -8px;
-  right: -6px;
 }
 
 .mobile .bench {
@@ -2953,6 +3110,11 @@ h2 {
   border-image-width: 12px;
 }
 
+.short .tip-card {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
 .short .view-forge {
   gap: 2px;
 }
@@ -2965,17 +3127,44 @@ h2 {
   gap: 2px;
 }
 
+.short .view-set .bench {
+  gap: 4px;
+}
+
 .short .bench-side .stone-sub {
   display: none;
 }
 
+.short .hold-btn {
+  min-height: 48px;
+}
+
+.short .smash-side .stone-sub,
+.short .cut-choice .blurb,
+.short .last-facet,
+.short .polish-side .pad-name,
+.short .pad-note {
+  display: none;
+}
+
+.short .bench-side .cut-choice {
+  min-height: 48px;
+}
+
+/* a gem that has not been touched yet has no score to follow */
+.short .tip-card:not([hidden]) ~ .cut-bench .cut-info {
+  display: none;
+}
+
 /* the first job shows its tip where the queue would be */
+.mobile .tip-card:not([hidden]) ~ .polish-side .queue-icons,
 .short .tip-card:not([hidden]) ~ .bench-side .queue-icons,
+.short .tip-card:not([hidden]) ~ .polish-side .value-line,
 .short .tip-card:not([hidden]) ~ .set-side .value-line {
   display: none;
 }
 
-.short .view-set .facet-panel {
+.short .facet-panel {
   border-width: 4px;
   border-image-width: 4px;
 }
@@ -2989,7 +3178,22 @@ h2 {
   min-height: 48px;
 }
 
+/* the shortest phones: the first cast needs a metal, a shape and the button */
+@media (max-height: 650px) {
+  .mobile .tip-card:not([hidden]) ~ .cast-side .cast-foot {
+    display: none;
+  }
+}
+
+.short .set-side:has(.gem-choice:not([hidden])) .value-line {
+  display: none;
+}
+
+/* nothing to set: no bars to follow yet */
+.short .view-set .no-gem .facet-panel,
 .short .style-bars,
+.short .view-polish .tip-card strong,
+.short .view-cast .tip-card strong,
 .short .view-set .tip-card strong,
 .short .tip-card:not([hidden]) ~ .bench .facet-panel {
   display: none;

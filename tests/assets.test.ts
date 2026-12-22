@@ -2,7 +2,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PNG } from 'pngjs';
-import { ATLAS, FRAME, GEM_CENTER, GEMW, ROUGH, SHELLS, WALL_DESKTOP, WALL_MOBILE, type BitMask } from '../src/generated/masks';
+import { ATLAS, FRAME, GEM_CENTER, GEMW, ROUGH, SHELLS, WALL, type BitMask } from '../src/generated/masks';
 import { FORGE_ATLAS, HOST_PALETTES, ITEM_SLOTS, METAL_PALETTES, ORE_MASKS, VEIN_PALETTES } from '../src/generated/metals';
 import { ITEM_INFO } from '../src/core/metal';
 import { insideCuts, SHAPE_INFO, targetCut } from '../src/core/cut';
@@ -52,8 +52,7 @@ function cell(atlas: string, shape: Shape, species: Species) {
 
 describe('hit masks match the shipped art pixel for pixel', () => {
   it('wall faces', () => {
-    same(WALL_DESKTOP, 'wallface.png');
-    same(WALL_MOBILE, 'wallface_m.png');
+    same(WALL, 'wallface.png');
   });
   it('sealed shells', () => SHELLS.forEach((m, i) => same(m, `shell_${i}.png`)));
   it('rough gems', () => SPECIES.forEach((sp) => same(ROUGH[sp]!, `rough_${sp}.png`)));
@@ -160,7 +159,7 @@ describe('mine wall shows unbroken rock only', () => {
       for (let i = 0; i < a.length; i++) if (a[i]) gem.add(`${rgba[i * 4]},${rgba[i * 4 + 1]},${rgba[i * 4 + 2]}`);
     }
     gem.delete('7,5,12'); // shared outline colour
-    for (const f of ['wallface.png', 'wallface_m.png']) {
+    for (const f of ['wallface.png']) {
       const { rgba, a } = alphaOf(f);
       for (let i = 0; i < a.length; i++) {
         if (!a[i]) continue;

@@ -6,7 +6,7 @@ import { Game } from './core/game';
 import { SAVE_KEY, type StorageLike } from './core/save';
 import { buildOre, buildShell, classify, gemMask } from './core/shell';
 import { finishedMask } from './core/cut';
-import { App, isView } from './ui/app';
+import { App } from './ui/app';
 import { loadAssets } from './ui/assets';
 import { CastView } from './ui/views/cast';
 import { CollectionView } from './ui/views/collection';
@@ -21,6 +21,7 @@ import { SetView } from './ui/views/set';
 import { SieveView } from './ui/views/sieve';
 import { SmashView } from './ui/views/smash';
 import { SmeltView } from './ui/views/smelt';
+import { isPlace } from './ui/workshops';
 
 function storage(): StorageLike {
   try {
@@ -69,7 +70,7 @@ async function boot(): Promise<void> {
   for (const V of [MineView, SmashView, CutView, PolishView, CrushView, GrindView, SieveView, SeparateView, SmeltView, CastView, SetView, MarketView, CollectionView])
     app.register(new V(app));
   const start = location.hash.slice(1);
-  app.go(isView(start) ? start : 'mine');
+  app.go(isPlace(start) ? start : 'mine');
   if (game.notice) app.toast(game.notice, 'bad', 7000);
   // Handle for debugging and automated browser checks. The probe only reads:
   // it answers what a native pixel shows, using the same functions as the game.

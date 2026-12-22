@@ -1,35 +1,39 @@
-import { castingPrice, cm3, ITEM_INFO, metalPrice } from '../../core/metal';
+import { castingPrice, cm3, ITEM_INFO, metalPrice, pourMs } from '../../core/metal';
 import { ITEMS, METALS, type Ingot, type Item, type Metal, type Piece } from '../../core/types';
 import { artScale, artStep, type App, type Layout, type View } from '../app';
 import { blit, put } from '../art';
 import { assetUrl, ctx2d, img, pixels } from '../assets';
 import { clear, h, setText } from '../dom';
+import { HoldSurface } from '../holdSurface';
 import { castIcon } from '../metalArt';
 import { PickDialog } from '../pickDialog';
-import { StepRail } from '../rail';
 import { play } from '../sound';
 import { TipCard } from '../tip';
 import { button, coin, label, panel } from '../widgets';
-import { idTag, metalName, pieceName } from './names';
+import { ingotName, metalName, pieceName } from './names';
 
 const W = 64;
 const H = 74;
 /** The mould, and the 32x32 frame in it. */
 const MOULD = { x: 8, y: 29 };
 const FRAME = { x: MOULD.x + 8, y: MOULD.y + 6 };
-const POUR_MS = 1100;
 const COOL_MS = 900;
+/** The pour is heard again and again while it runs. */
+const POUR_SOUND_MS = 600;
 
 type What = Item | 'ingot';
 const LIST: readonly What[] = ['ingot', ...ITEMS];
 const nameOf = (w: What): string => (w === 'ingot' ? 'Ingot' : ITEM_INFO[w].name);
 const gemsOf = (n: number): string => (n ? `${n} gem slot${n > 1 ? 's' : ''}` : 'no gem slots');
 
-/** Pour the molten metal: jewellery takes a fixed volume, an ingot any amount. */
+/**
+ * Pour the molten metal: jewellery takes a fixed volume, an ingot any amount. Metal
+ * runs for as long as the button is held. Letting go pauses it, and nothing leaves
+ * the crucible for good before the mould is full, so there is nothing to lose.
+ */
 export class CastView implements View {
   readonly id = 'cast' as const;
   readonly el: HTMLElement;
-  private rail: StepRail;
   private tip: TipCard;
   private canvas = h('canvas', { class: 'bench-canvas', 'aria-label': 'Casting mould' });
   private ctx: CanvasRenderingContext2D;
@@ -44,7 +48,7 @@ export class CastView implements View {
   private sliderText = h('span', { class: 'num' });
   private sliderRow: HTMLElement;
   private useText = h('p', { class: 'use-line' });
-  private castBtn = button('Cast', { kind: 'gold', cls: 'cast-btn', onClick: () => this.pour() });
+  private surface: HoldSurface;
   private meltBtn = button('Melt an ingot', { cls: 'melt-btn', onClick: () => this.openIngots() });
   private setup = h('div', { class: 'cast-setup' });
   private result = h('div', { class: 'cast-result', hidden: true });
@@ -53,6 +57,13 @@ export class CastView implements View {
   private what: What = 'ingot';
   /** Ingot size, or null for everything there is. */
   private amount: number | null = null;
+  /** Metal in the mould so far, as ms of pouring, and what is being poured: a change of plan starts over. */
+  private poured = 0;
+  private plan = '';
+  /** Pointer on the button, or null. */
+  private pointer: number | null = null;
+  private last = 0;
+  private lastSound = 0;
   /** What just came out of the mould. */
   private made: { piece: Piece | null; ingot: Ingot | null; metal: Metal; what: What; t0: number } | null = null;
   private scale = 4;
@@ -61,13 +72,13 @@ export class CastView implements View {
   private lastKey = '';
 
   constructor(private app: App) {
-    this.rail = new StepRail(app, 'cast');
-    this.tip = new TipCard(app, 'cast', 'Pour it', 'Pick a metal and what to make, then pour.');
+    this.tip = new TipCard(app, 'cast', 'Hold to cast', 'Let go to pause. No metal is lost.');
     this.canvas.width = W;
     this.canvas.height = H;
     this.ctx = ctx2d(this.canvas);
     this.wrap = h('div', { class: 'bench-wrap' }, this.canvas);
-    this.bench = h('div', { class: 'bench' }, this.wrap);
+    this.surface = new HoldSurface('Hold to cast', { down: (id) => this.press(id), up: (id) => this.letGo(id), cancel: (id) => this.letGo(id) });
+    this.bench = h('div', { class: 'bench' }, this.wrap, this.surface.el);
     this.sliderRow = h('div', { class: 'amount-row' }, label('Amount'), this.slider, this.sliderText);
     this.slider.addEventListener('input', () => {
       const v = Number(this.slider.value);
@@ -75,12 +86,13 @@ export class CastView implements View {
       this.render();
     });
     this.picker.addEventListener('click', () => this.openItems());
-    this.setup.append(this.picker, this.sliderRow, h('div', { class: 'cast-foot' }, this.useText, h('div', { class: 'btn-row' }, this.castBtn, this.meltBtn)));
+    this.setup.append(this.picker, this.sliderRow, h('div', { class: 'cast-foot' }, this.useText, this.meltBtn));
     this.side = panel('bench-side cast-side side', label('In the crucible'), this.metals, this.setup, this.result);
-    this.el = h('section', { class: 'view view-forge view-cast' }, this.rail.el, this.bench, this.side, this.empty, this.hint, this.items.el, this.ingots.el);
+    this.el = h('section', { class: 'view view-forge view-cast' }, this.bench, this.side, this.empty, this.hint, this.items.el, this.ingots.el);
   }
 
-  mount(): void {
+  mount(signal: AbortSignal): void {
+    this.surface.mount(signal);
     this.made = null;
     this.lastKey = '';
     this.dirty = true;
@@ -88,15 +100,22 @@ export class CastView implements View {
   }
 
   unmount(): void {
+    this.release();
+    this.poured = 0; // what was in the mould runs back into the crucible
     this.made = null;
     this.items.close();
     this.ingots.close();
   }
 
+  interrupt(): void {
+    this.release();
+    this.render();
+  }
+
   layout(l: Layout): void {
     this.mobile = l.mobile;
     this.tip.place(l.mobile, this.el, this.wrap);
-    const max = l.mobile ? Math.min((l.stageW - 8) / W, (l.stageH - 420) / H) : Math.min((l.stageW - 520) / W, (l.stageH - 150) / H);
+    const max = l.mobile ? Math.min((l.stageW - 8) / W, (l.stageH - 370) / H) : Math.min((l.stageW - 520) / W, (l.stageH - 160) / H);
     this.applyScale(Math.max(1.5, Math.min(7, artScale(max, l.mobile))));
     this.dirty = true;
     this.lastKey = '';
@@ -128,7 +147,6 @@ export class CastView implements View {
   }
 
   render(): void {
-    this.rail.update();
     const g = this.app.game;
     const f = g.forge;
     const stored = f.ingots();
@@ -143,6 +161,13 @@ export class CastView implements View {
     const metal = this.metal();
     const have = f.molten(metal);
     const need = this.volume();
+    const plan = `${metal}:${this.what}:${need}`;
+    if (plan !== this.plan) {
+      this.plan = plan;
+      this.poured = 0;
+      this.dirty = true;
+    }
+    const enough = need > 0 && have >= need;
     const key = `${metal}:${METALS.map((m) => f.molten(m)).join(',')}:${this.what}:${need}:${stored.length}:${this.made ? (this.made.piece ?? this.made.ingot)!.id : ''}`;
     if (key !== this.lastKey) {
       this.lastKey = key;
@@ -152,7 +177,10 @@ export class CastView implements View {
       this.result.hidden = !this.made;
       if (this.made) this.renderResult(this.made);
       else this.renderSetup(metal, have, need, stored.length);
+      this.surface.el.hidden = !!this.made;
+      this.surface.btn.disabled = !enough;
     }
+    this.surface.text(!enough ? 'Not enough metal' : this.pointer !== null ? 'Keep holding' : this.poured > 0 ? 'Hold to continue' : 'Hold to cast');
     this.tip.update(!this.made);
     setText(
       this.hint,
@@ -162,7 +190,11 @@ export class CastView implements View {
           : 'Sell it at the market, or keep it.'
         : have === 0
           ? 'Melt an ingot to cast from it.'
-          : 'Pick what to make, then pour.',
+          : this.pointer !== null
+            ? 'Hold until the mould is full.'
+            : this.poured > 0
+              ? 'Paused. No metal is lost.'
+              : 'Pick what to make, then hold to cast.',
     );
   }
 
@@ -176,7 +208,7 @@ export class CastView implements View {
         { class: `pad-btn metal ${m === metal && v > 0 ? 'active' : ''}`, type: 'button', 'data-metal': m, disabled: v === 0 || !!this.made, 'aria-pressed': m === metal && v > 0 ? 'true' : 'false', 'aria-label': `${metalName(m, true)}, ${cm3(v)}` },
         castIcon(m, 'ingot', 'sprite icon-1x'),
         h('span', { class: 'metal-name' }, metalName(m, true)),
-        h('span', { class: 'num metal-vol' }, v ? (v / 1000).toFixed(2) : '–'),
+        h('span', { class: 'num metal-vol' }, v ? (v / 1000).toFixed(v < 10_000 ? 2 : 1) : '–'),
       );
       b.addEventListener('click', () => {
         this.amount = null;
@@ -210,17 +242,15 @@ export class CastView implements View {
       this.useText.append(this.mobile ? 'Sells for ' : `Uses ${cm3(need)} of ${cm3(have)}. Sells for `, coin(worth));
     } else this.useText.append(have === 0 ? 'The crucible is empty.' : `Not enough ${metalName(metal)}: ${cm3(have)} of ${cm3(need)}.`);
     this.useText.classList.toggle('bad', !enough);
-    this.castBtn.disabled = !enough;
-    setText(this.castBtn, this.mobile ? 'Cast it' : `Cast ${nameOf(this.what).toLowerCase()}`);
     this.meltBtn.hidden = stored === 0;
-    setText(this.meltBtn, `Melt ingot (${stored})`);
+    setText(this.meltBtn, this.mobile ? 'Melt ingot' : `Melt ingot (${stored})`);
   }
 
   private renderResult(made: NonNullable<CastView['made']>): void {
-    const { piece, ingot, metal } = made;
+    const { piece, ingot } = made;
     const f = this.app.game.forge;
     clear(this.result);
-    const name = piece ? pieceName(piece) : `${metalName(metal, true)} ingot`;
+    const name = piece ? pieceName(piece) : ingotName(ingot!);
     const see = () => {
       this.app.collectionTab = piece ? 'jewellery' : 'ingots';
       this.app.game.setActive('collection', (piece ?? ingot)!.id);
@@ -236,7 +266,7 @@ export class CastView implements View {
     });
     this.result.append(
       h('div', { class: 'stone-name' }, name),
-      h('div', { class: 'stone-sub' }, idTag((piece ?? ingot)!.id), ` · ${cm3((piece ?? ingot)!.volume)}${piece ? `, ${gemsOf(piece.slots.length)}` : ''}`),
+      h('div', { class: 'stone-sub' }, `${cm3((piece ?? ingot)!.volume)}, ${piece ? gemsOf(piece.slots.length) : 'pure metal'}`),
       h('div', { class: 'value-line' }, label('Sells for'), coin(piece ? f.piecePrice(piece) : f.ingotPrice(ingot!))),
       h(
         'div',
@@ -316,7 +346,7 @@ export class CastView implements View {
         art: castIcon(i.metal, 'ingot', 'sprite shape-icon'),
         name: metalName(i.metal, true),
         note: (i.volume / 1000).toFixed(2),
-        label: `${metalName(i.metal, true)} ingot ${i.id}, ${cm3(i.volume)}`,
+        label: `${ingotName(i)}, ${cm3(i.volume)}`,
       })),
       (id) => {
         const r = f.meltIngot(id);
@@ -331,30 +361,64 @@ export class CastView implements View {
     );
   }
 
-  private pour(): void {
-    if (this.made) return;
+  // ---------------------------------------------------------------- pouring
+
+  private press(id: number): boolean {
+    if (this.made || this.pointer !== null || this.surface.btn.disabled) return false;
+    this.pointer = id;
+    this.last = performance.now();
+    this.surface.held(true);
+    this.app.tips.mark('cast');
+    this.render();
+    return true;
+  }
+
+  private letGo(id: number): void {
+    if (id !== this.pointer) return;
+    this.release();
+    this.render();
+  }
+
+  private release(): void {
+    this.pointer = null;
+    this.surface.held(false);
+    this.dirty = true;
+  }
+
+  /** The mould is full: now the metal is spent. */
+  private finish(): void {
     const metal = this.metal();
     const what = this.what;
+    this.release();
+    this.poured = 0;
     const r = this.app.game.forge.cast(metal, what, what === 'ingot' ? this.volume() : undefined);
     if (!r.ok) {
       play('blocked');
       this.app.toast(r.message, 'bad');
       return;
     }
-    this.app.tips.mark('cast');
-    play('pour');
+    play('extract');
     this.made = { piece: r.piece, ingot: r.ingot, metal, what, t0: performance.now() };
     this.amount = null;
-    setTimeout(() => this.made && play('extract'), this.app.reducedMotion ? 0 : POUR_MS);
     this.app.refresh();
   }
 
   // ---------------------------------------------------------------- art
 
   frame(now: number): void {
-    const t = this.made ? (this.app.reducedMotion ? Infinity : now - this.made.t0) : -1;
-    const moving = t >= 0 && t < POUR_MS + COOL_MS + 100;
-    if (!this.dirty && !moving) return;
+    if (this.pointer !== null) {
+      // a dropped frame must not fill the mould
+      this.poured += Math.max(0, Math.min(100, now - this.last));
+      this.last = now;
+      this.dirty = true;
+      if (now - this.lastSound > POUR_SOUND_MS) {
+        this.lastSound = now;
+        play('pour');
+      }
+      if (this.poured >= pourMs(this.volume())) this.finish();
+    }
+    const t = this.made ? (this.app.reducedMotion ? Infinity : now - this.made.t0) : 0;
+    if (!this.dirty && !(this.made && t < COOL_MS + 100)) return;
     this.dirty = false;
     const ctx = this.ctx;
     ctx.clearRect(0, 0, W, H);
@@ -362,8 +426,8 @@ export class CastView implements View {
     const metal = this.made?.metal ?? this.metal();
     const what = this.made?.what ?? this.what;
     const art = pixels(`cast_${what}_${metal}`);
-    const fill = t < 0 ? 0 : Math.min(1, t / POUR_MS);
-    const cool = t < POUR_MS ? 0 : Math.min(1, (t - POUR_MS) / COOL_MS);
+    const fill = this.made ? 1 : Math.min(1, this.poured / pourMs(this.volume()));
+    const cool = this.made ? Math.min(1, t / COOL_MS) : 0;
     let top = 32;
     let bottom = 0;
     for (let i = 0; i < 1024; i++)
@@ -384,7 +448,7 @@ export class CastView implements View {
     }
     blit(ctx, out, FRAME.x, FRAME.y);
     // the crucible hangs over the mould and tips while it pours
-    const pouring = t >= 0 && t < POUR_MS;
+    const pouring = this.pointer !== null;
     const full = this.app.game.forge.molten(metal) > 0 || pouring;
     ctx.save();
     ctx.translate(W / 2 + (pouring ? -14 : -2), 14);

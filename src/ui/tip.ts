@@ -1,5 +1,6 @@
-import type { App, ViewId } from './app';
+import type { App } from './app';
 import { h } from './dom';
+import type { ViewId } from './workshops';
 
 /**
  * A view's first-time tip.

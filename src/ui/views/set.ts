@@ -10,12 +10,11 @@ import { clear, fmt, h, setText } from '../dom';
 import { HoldSurface } from '../holdSurface';
 import { drawPiece, pieceIcon, renderSeat, SEAT, settingText } from '../metalArt';
 import { PickDialog } from '../pickDialog';
-import { StepRail } from '../rail';
 import { play } from '../sound';
 import { TimingBar } from '../timingBar';
 import { TipCard } from '../tip';
 import { button, coin, label, panel } from '../widgets';
-import { idTag, pieceName, shapeName, speciesName } from './names';
+import { pieceName, speciesName, stoneName } from './names';
 
 const PIP: Record<FacetGrade, string> = { perfect: '✓', okay: '≈', rough: '✕' };
 const PIP_CLASS: Record<FacetGrade, string> = { perfect: 'good', okay: 'okay', rough: 'bad' };
@@ -32,7 +31,6 @@ const STYLE: Record<SettingStyle, { name: string; bars: string; what: string }> 
 export class SetView implements View {
   readonly id = 'set' as const;
   readonly el: HTMLElement;
-  private rail: StepRail;
   private tip: TipCard;
   private seat = h('canvas', { class: 'seat-canvas', 'aria-label': 'Gem slot, close up' });
   private sctx: CanvasRenderingContext2D;
@@ -73,8 +71,7 @@ export class SetView implements View {
   private lastKey = '';
 
   constructor(private app: App) {
-    this.rail = new StepRail(app, 'set');
-    this.tip = new TipCard(app, 'set', 'Set the gem', 'Hold, and let go on green. Prongs: four easy bars. Flush: a hard one.');
+    this.tip = new TipCard(app, 'set', 'Set the gem', 'Let go on green. Prongs: 4 easy bars. Flush: 1 hard bar.');
     this.seat.width = this.seat.height = SEAT;
     this.sctx = ctx2d(this.seat);
     this.whole.width = this.whole.height = 32;
@@ -101,7 +98,7 @@ export class SetView implements View {
     }
     this.picker.addEventListener('click', () => this.openGems());
     this.side = panel('bench-side set-side side', h('div', { class: 'set-head' }, h('div', { class: 'set-title' }, this.name, this.sub), this.slots), this.picker, this.styles, this.doneText, this.value, this.actions, this.queueRow);
-    this.el = h('section', { class: 'view view-forge view-set' }, this.rail.el, this.bench, this.side, this.empty, this.hint, this.gems.el);
+    this.el = h('section', { class: 'view view-forge view-set' }, this.bench, this.side, this.empty, this.hint, this.gems.el);
   }
 
   mount(signal: AbortSignal): void {
@@ -136,7 +133,7 @@ export class SetView implements View {
     this.mobile = l.mobile;
     this.tip.place(l.mobile, this.el, this.wrap);
     this.bar.layout(BALANCE.set.prong.steps, l.mobile ? 4 : 5, l.mobile ? l.stageW - 12 : Math.min(480, l.stageW - 420));
-    const max = l.mobile ? Math.min((l.stageW - 24) / (SEAT + 32), (l.stageH - 420) / SEAT) : Math.min((l.stageW - 460) / (SEAT + 32), (l.stageH - 330) / SEAT);
+    const max = l.mobile ? Math.min((l.stageW - 24) / (SEAT + 32), (l.stageH - 366) / SEAT) : Math.min((l.stageW - 460) / (SEAT + 32), (l.stageH - 278) / SEAT);
     this.applyScale(Math.max(this.least, Math.min(7, artScale(max, l.mobile))));
     this.dirty = true;
   }
@@ -267,7 +264,6 @@ export class SetView implements View {
   // ---------------------------------------------------------------- panel
 
   render(): void {
-    this.rail.update();
     const g = this.app.game;
     const f = g.forge;
     const p = this.piece();
@@ -291,8 +287,7 @@ export class SetView implements View {
       this.lastKey = key;
       this.dirty = true;
       setText(this.name, pieceName(p));
-      clear(this.sub);
-      this.sub.append(idTag(p.id), p.slots.length > 1 ? ` · slot ${no + 1} of ${p.slots.length}` : ' · one gem slot');
+      setText(this.sub, p.slots.length > 1 ? `Gem slot ${no + 1} of ${p.slots.length}` : 'One gem slot');
       this.renderPips(slot);
       this.renderSlots(p, no, done);
       this.picker.hidden = locked;
@@ -304,6 +299,7 @@ export class SetView implements View {
       }
       this.surface.el.hidden = done;
       this.surface.btn.disabled = !gem;
+      this.bench.classList.toggle('no-gem', !gem);
       clear(this.value);
       this.value.append(label('Piece sells for'), coin(f.piecePrice(p)));
       this.doneText.hidden = !done;
@@ -425,7 +421,7 @@ export class SetView implements View {
     if (this.queueRow.hidden) return;
     this.queueRow.append(label('Waiting'));
     for (const o of list.slice(0, 6)) {
-      const b = h('button', { class: `slot-btn ${o === p ? 'sel' : ''}`, type: 'button', title: pieceName(o), 'aria-label': `${pieceName(o)} ${o.id}` }, pieceIcon(o, (s) => this.app.game.forge.gemIn(s), 'sprite icon-1x'));
+      const b = h('button', { class: `slot-btn ${o === p ? 'sel' : ''}`, type: 'button', title: pieceName(o), 'aria-label': pieceName(o) }, pieceIcon(o, (s) => this.app.game.forge.gemIn(s), 'sprite icon-1x'));
       b.addEventListener('click', () => {
         if (this.hold.phase !== 'idle' || this.shown) return;
         this.app.game.setActive('set', o.id);
@@ -461,7 +457,7 @@ export class SetView implements View {
           name: speciesName(s.species, true),
           corner: q.grade,
           note: fmt(q.sell),
-          label: `${speciesName(s.species, true)} ${s.id}, ${shapeName(s.cut.shape)}, score ${q.score}, worth ${fmt(q.sell)}`,
+          label: `${stoneName(s)}, score ${q.score}, worth ${fmt(q.sell)}`,
           sel: s.id === this.gemId,
         };
       }),

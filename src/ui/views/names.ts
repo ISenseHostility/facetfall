@@ -1,9 +1,8 @@
-import type { FacetResult, GemSlot, Metal, Method, OreLot, OreStage, Piece, Shape, Species, Stone } from '../../core/types';
+import type { FacetResult, GemSlot, Ingot, Metal, Method, OreLot, OreStage, Piece, Shape, Species, Stone } from '../../core/types';
 import { BALANCE } from '../../core/balance';
 import { facetGrade, SHAPE_INFO } from '../../core/cut';
 import { ITEM_INFO, METAL_INFO } from '../../core/metal';
 import { slotEmpty } from '../../core/setting';
-import { h } from '../dom';
 
 const NAMES: Record<Species, string> = {
   ruby: 'Ruby',
@@ -53,18 +52,20 @@ export function shapeName(s: Shape | null): string {
   return s ? SHAPE_INFO[s].label : 'Uncut';
 }
 
-export function stoneTitle(stone: Stone): string {
-  return `${NAMES[stone.species]} · ${shapeName(stone.cut.shape)}`;
+/**
+ * What a stone is called wherever it is mentioned: "Unknown geode", "Ruby geode",
+ * "Rough ruby", "Pear ruby". IDs are for the save only and never shown.
+ */
+export function stoneName(s: Stone): string {
+  if (s.stage === 'sealed') return 'Unknown geode';
+  if (s.stage === 'opening') return `${NAMES[s.species]} geode`;
+  const gem = NAMES[s.species].toLowerCase();
+  return s.stage === 'rough' || !s.cut.shape ? `Rough ${gem}` : `${shapeName(s.cut.shape)} ${gem}`;
 }
 
 export function originText(stone: Stone): string {
   if (stone.origin === 'mined') return stone.boughtFor ? `Mined by you · bought back for ${stone.boughtFor}` : 'Mined by you';
   return stone.boughtFor ? `Bought from the merchant for ${stone.boughtFor}` : 'Merchant stock';
-}
-
-/** A stone ID in the label face: Pixelify draws 5 like S and 8 like B. */
-export function idTag(id: string): HTMLSpanElement {
-  return h('span', { class: 'stone-id' }, id);
 }
 
 export function metalName(m: Metal, capital = false): string {
@@ -86,6 +87,11 @@ export function lotName(lot: OreLot): string {
 }
 
 export const METHOD_NAME: Record<Method, string> = { pan: 'Panning', magnet: 'Magnet', froth: 'Froth flotation' };
+
+/** "Gold ingot" */
+export function ingotName(i: Pick<Ingot, 'metal'>): string {
+  return `${metalName(i.metal, true)} ingot`;
+}
 
 /** "Silver ring" */
 export function pieceName(p: Pick<Piece, 'metal' | 'item'>): string {

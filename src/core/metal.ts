@@ -68,6 +68,12 @@ export function castingPrice(piece: Pick<Piece, 'metal' | 'item' | 'volume'>): n
   return Math.round(((BALANCE.market.metal[piece.metal] * piece.volume) / 1000) * BALANCE.cast.metalFactor) + ITEM_INFO[piece.item].work;
 }
 
+/** How long it takes to pour this much metal, ms. */
+export function pourMs(volume: number): number {
+  const { baseMs, msPerCm3, maxMs } = BALANCE.cast.pour;
+  return Math.min(maxMs, Math.round(baseMs + (msPerCm3 * volume) / 1000));
+}
+
 /** "2.45 cm³" */
 export function cm3(mm3: number): string {
   return `${(Math.round(mm3 / 10) / 100).toFixed(2)} cm³`;

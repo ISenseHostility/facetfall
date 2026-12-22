@@ -1,13 +1,13 @@
 import { BALANCE } from '../../core/balance';
 import { decodeMask, maskAt, toNative } from '../../core/masks';
 import { gradeOf } from '../../core/score';
-import { WALL_DESKTOP, WALL_MOBILE } from '../../generated/masks';
+import { WALL } from '../../generated/masks';
 import { artScale, artStep, type App, type Layout, type View } from '../app';
 import { ctx2d, img } from '../assets';
 import { stoneIcon } from '../art';
 import { clear, h, setText } from '../dom';
 import { play } from '../sound';
-import { idTag } from './names';
+import { stoneName } from './names';
 import { TipCard } from '../tip';
 import { Bar, button, gradeClass, label, panel } from '../widgets';
 
@@ -47,8 +47,6 @@ export class MineView implements View {
   private meterLabel = label('');
   private mobile = false;
   private margin = 12;
-  private wallW = 152;
-  private wallH = 104;
   private impacts: Impact[] = [];
   private dirty = true;
   private lastFoundKey = '';
@@ -107,9 +105,6 @@ export class MineView implements View {
 
   layout(l: Layout): void {
     this.mobile = l.mobile;
-    const mask = l.mobile ? WALL_MOBILE : WALL_DESKTOP;
-    this.wallW = mask.w;
-    this.wallH = mask.h;
     this.margin = l.mobile ? 0 : 4;
     this.tip.place(l.mobile, this.el, this.wallWrap);
     // Phone: the found tray joins the status panel, whose timer line already says
@@ -127,8 +122,8 @@ export class MineView implements View {
     this.lastFoundKey = '';
     const secs = BALANCE.mining.windowMs / 1000;
     setText(this.meterLabel, l.mobile ? `Last ${secs} s` : `Last ${secs} s · full at ${BALANCE.mining.fullMeterTaps}`);
-    const cw = this.wallW + this.margin * 2;
-    const ch = this.wallH + this.margin * 2;
+    const cw = WALL.w + this.margin * 2;
+    const ch = WALL.h + this.margin * 2;
     this.canvas.width = cw;
     this.canvas.height = ch;
     this.ctx = ctx2d(this.canvas);
@@ -161,8 +156,7 @@ export class MineView implements View {
     if (!this.reward.hidden) return;
     const p = toNative(e.clientX, e.clientY, this.canvas.getBoundingClientRect(), this.canvas.width, this.canvas.height);
     if (!p) return;
-    const mask = decodeMask(this.mobile ? WALL_MOBILE : WALL_DESKTOP);
-    if (!maskAt(mask, p.x - this.margin, p.y - this.margin)) return; // off the rock: nothing
+    if (!maskAt(decodeMask(WALL), p.x - this.margin, p.y - this.margin)) return; // off the rock: nothing
     const t = e.timeStamp > 0 ? e.timeStamp : performance.now();
     this.app.game.mineTap(t);
     this.app.tips.mark('mine');
@@ -210,10 +204,9 @@ export class MineView implements View {
     const s = r.stone;
     clear(this.reward);
     this.reward.append(
-      h('div', { class: 'reward-title label' }, '+1 Sealed stone'),
+      h('div', { class: 'reward-title label' }, `+1 ${stoneName(s)}`),
       stoneIcon(s, 'sprite reward-icon'),
       h('div', { class: 'reward-line' }, `${r.live} live taps → ceiling `, h('b', { class: 'num' }, String(s.maxScore)), ' ', h('span', { class: gradeClass(gradeOf(s.maxScore)) }, gradeOf(s.maxScore))),
-      h('div', { class: 'reward-id' }, 'Stone ', idTag(s.id)),
       h(
         'div',
         { class: 'btn-row' },
@@ -245,11 +238,11 @@ export class MineView implements View {
       this.foundText,
       this.mobile
         ? q.length === 0
-          ? 'Found stones appear here.'
+          ? 'Geodes you find appear here.'
           : `×${q.length} to smash`
         : q.length === 0
-          ? 'Extract a stone to fill this tray.'
-          : `${q.length} sealed stone${q.length === 1 ? '' : 's'} to smash`,
+          ? 'Extract a geode to fill this tray.'
+          : `${q.length} geode${q.length === 1 ? '' : 's'} to smash`,
     );
     this.smashBtn.disabled = q.length === 0;
     setText(this.depth, `${g.depthMetres()} m`);
@@ -274,7 +267,7 @@ export class MineView implements View {
     const can = ready && snap.live > 0 && this.reward.hidden;
     if (this.extractBtn.disabled === can) this.extractBtn.disabled = !can;
     const hint = !this.reward.hidden
-      ? 'Stone saved. Mine again or take it to Smash.'
+      ? 'Geode saved. Mine again or take it to Smash.'
       : snap.started
         ? 'Keep tapping. Extract when your last 10 seconds look good.'
         : 'Tap the wall to dig. Tap fast: speed sets potential.';
@@ -286,7 +279,7 @@ export class MineView implements View {
     const ctx = this.ctx;
     const { width: w, height: hh } = this.canvas;
     ctx.clearRect(0, 0, w, hh);
-    ctx.drawImage(img(this.mobile ? 'wallface_m' : 'wallface'), this.margin, this.margin);
+    ctx.drawImage(img('wallface'), this.margin, this.margin);
     const pick = img('pick');
     this.impacts = this.impacts.filter((im) => now - im.t0 < 650);
     for (const im of this.impacts) {

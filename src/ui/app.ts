@@ -1,22 +1,16 @@
-import { ORE_STEPS } from '../core/forge';
 import type { Game } from '../core/game';
-import { ITEM_INFO } from '../core/metal';
-import { METALS } from '../core/types';
 import { assetUrl, installCssImages } from './assets';
 import { clear, fmt, h, prefersReducedMotion, setText } from './dom';
+import { Sign } from './sign';
 import { play, setSoundEnabled, unlockAudio } from './sound';
 import { button, coin } from './widgets';
-
-/** The benches behind the Forge tab, in working order. */
-export const FORGE_VIEWS = [...ORE_STEPS, 'cast', 'set'] as const;
-export type ForgeView = (typeof FORGE_VIEWS)[number];
-export type ViewId = 'mine' | 'smash' | 'cut' | 'polish' | 'market' | 'collection' | ForgeView;
-export type NavId = Exclude<ViewId, ForgeView> | 'forge';
+import { benchCounts, benchToOpen, isWorkshop, NAV, sceneOf, workshopOf, WORKSHOPS, type BenchId, type NavId, type ViewId, type WorkshopId } from './workshops';
 
 export interface Layout {
   mobile: boolean;
   vw: number;
   vh: number;
+  /** Room for the view: the stage without the sign that hangs in it. */
   stageW: number;
   stageH: number;
 }
@@ -46,38 +40,6 @@ export interface View {
   interrupt?(): void;
   /** Content overflows the stage: draw the art one scale smaller. False at the minimum. */
   shrink?(): boolean;
-}
-
-export const NAV: { id: NavId; label: string; icon: string; bg: string }[] = [
-  { id: 'mine', label: 'Mine', icon: 'i_pick', bg: 'mine' },
-  { id: 'smash', label: 'Smash', icon: 'i_hammer', bg: 'smash' },
-  { id: 'cut', label: 'Cut', icon: 'i_cut', bg: 'cut' },
-  { id: 'polish', label: 'Polish', icon: 'i_sparkle', bg: 'polish' },
-  { id: 'forge', label: 'Forge', icon: 'i_forge', bg: 'furnace' },
-  { id: 'market', label: 'Market', icon: 'i_coin', bg: 'market' },
-  { id: 'collection', label: 'Collection', icon: 'i_chest', bg: 'collection' },
-];
-
-export const FORGE_NAV: Record<ForgeView, { label: string; icon: string; bg: string }> = {
-  crush: { label: 'Crush', icon: 'i_hammer', bg: 'mill' },
-  grind: { label: 'Grind', icon: 'i_grind', bg: 'mill' },
-  sieve: { label: 'Sieve', icon: 'i_sieve', bg: 'mill' },
-  separate: { label: 'Separate', icon: 'i_separate', bg: 'mill' },
-  smelt: { label: 'Smelt', icon: 'i_smelt', bg: 'furnace' },
-  cast: { label: 'Cast', icon: 'i_cast', bg: 'furnace' },
-  set: { label: 'Set', icon: 'i_set', bg: 'cut' },
-};
-
-const isForge = (id: ViewId): id is ForgeView => (FORGE_VIEWS as readonly string[]).includes(id);
-export const isView = (id: string): id is ViewId | 'forge' => id === 'forge' || NAV.some((n) => n.id === id) || (FORGE_VIEWS as readonly string[]).includes(id);
-
-/** What is waiting at every bench of the forge: lots, metals in the crucible, pieces with room for a gem. */
-export function forgeCounts(g: Game): Record<ForgeView, number> {
-  const f = g.forge;
-  const n = Object.fromEntries(ORE_STEPS.map((s) => [s, f.queue(s).length])) as Record<ForgeView, number>;
-  n.cast = METALS.filter((m) => f.molten(m) > 0).length;
-  n.set = f.settable().length;
-  return n;
 }
 
 const TIP_KEY = 'facetfall.tips';
@@ -131,7 +93,8 @@ export class App {
   /** Which list the market and the collection open with. */
   marketTab: 'gems' | 'ore' | 'sell' = 'gems';
   collectionTab: 'gems' | 'jewellery' | 'ingots' = 'gems';
-  private lastForge: ForgeView = 'crush';
+  private lastBench: Record<WorkshopId, BenchId> = { lapidary: 'smash', forge: 'crush' };
+  private signs: Record<WorkshopId, Sign>;
   private toastBox: HTMLElement;
   private menu: HTMLElement;
   private shownCoins = -1;
@@ -164,6 +127,8 @@ export class App {
       tabbar.appendChild(b2);
       this.badges.set(n.id, [b1.querySelector('.badge')!, b2.querySelector('.badge')!]);
     }
+    const sign = (shop: WorkshopId) => new Sign(shop, (id) => this.go(id));
+    this.signs = { lapidary: sign('lapidary'), forge: sign('forge') };
     this.menu = h('div', { class: 'menu panel', hidden: true, role: 'dialog', 'aria-label': 'Settings' });
     const menuBtn = h('button', { class: 'menu-btn', type: 'button', 'aria-label': 'Settings', onclick: () => this.toggleMenu() }, '≡');
     const header = h('header', { class: 'topbar' }, tabs, this.titleEl, h('div', { class: 'topbar-right' }, this.coinsEl, menuBtn));
@@ -206,58 +171,54 @@ export class App {
     this.views.set(view.id, view);
   }
 
-  /** The bench to open from the Forge tab: the last one if there is work on it, else the lot that is furthest along. */
-  private forgeBench(): ForgeView {
-    if (isForge(this.activeId)) return this.activeId;
-    const n = forgeCounts(this.game);
-    if (n[this.lastForge]) return this.lastForge;
-    const step = [...ORE_STEPS].reverse().find((s) => n[s] > 0);
-    if (step) return step;
-    const smallest = Math.min(...Object.values(ITEM_INFO).map((i) => i.volume));
-    if (METALS.some((m) => this.game.forge.molten(m) >= smallest)) return 'cast';
-    return n.set ? 'set' : 'crush';
+  /** The workshop that is open, if any. */
+  private get shop(): WorkshopId | null {
+    return workshopOf(this.activeId);
   }
 
-  go(to: ViewId | 'forge'): void {
-    const id = to === 'forge' ? this.forgeBench() : to;
+  /** Open a view, or a workshop at the bench where there is work. */
+  go(to: ViewId | WorkshopId): void {
+    if (this.active && this.shop === to) return; // already in there
+    const id = isWorkshop(to) ? benchToOpen(this.game, to, this.lastBench[to]) : to;
     if (this.active && this.activeId === id) return;
     this.closeMenu();
     if (this.active) {
       this.active.unmount();
       this.ac?.abort();
-      this.active.el.remove();
     }
     const view = this.views.get(id);
     if (!view) return;
     this.activeId = id;
-    if (isForge(id)) this.lastForge = id;
     this.active = view;
     this.ac = new AbortController();
     this.stage.dataset.view = id;
     this.root.dataset.view = id;
-    clear(this.stage);
+    const shop = this.shop;
+    const sign = shop && this.signs[shop];
+    // the sign stays up while the player goes from bench to bench
+    for (const el of [...this.stage.children]) if (el !== sign?.el) el.remove();
+    if (shop && sign) {
+      this.lastBench[shop] = id as BenchId;
+      sign.select(id as BenchId);
+      if (!sign.el.isConnected) this.stage.appendChild(sign.el);
+    }
     this.stage.appendChild(view.el);
     this.relayout();
     view.mount(this.ac.signal);
     view.render();
     for (const b of this.root.querySelectorAll<HTMLButtonElement>('.tab')) {
-      const on = b.dataset.view === (isForge(id) ? 'forge' : id);
+      const on = b.dataset.view === (shop ?? id);
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     }
-    setText(this.titleEl, this.scene().label);
+    setText(this.titleEl, sceneOf(id).label);
     try {
       history.replaceState(null, '', `#${id}`);
     } catch {
       /* ignore */
     }
     this.refresh();
-  }
-
-  private scene(): { label: string; bg: string } {
-    const id = this.activeId;
-    return isForge(id) ? FORGE_NAV[id] : NAV.find((n) => n.id === id)!;
   }
 
   view(id: ViewId): View | undefined {
@@ -276,14 +237,15 @@ export class App {
     this.root.classList.toggle('desktop', !mobile);
     const rect = this.stage.getBoundingClientRect();
     const stageW = Math.max(1, Math.round(rect.width));
-    const stageH = Math.max(1, Math.round(rect.height));
-    this.layoutInfo = { mobile, vw, vh, stageW, stageH };
+    const fullH = Math.max(1, Math.round(rect.height));
     // phone with the browser's own bars showing: slimmer panels, no repeated hints
-    this.root.classList.toggle('short', mobile && stageH < 620);
+    this.root.classList.toggle('short', mobile && fullH < 620);
+    const stageH = Math.max(1, fullH - (this.shop ? this.signs[this.shop].el.offsetHeight : 0));
+    this.layoutInfo = { mobile, vw, vh, stageW, stageH };
     // Scene art at the largest whole-number scale that covers the stage.
     const [aw, ah] = mobile ? [98, 174] : [320, 178];
-    const s = Math.max(1, Math.ceil(Math.max(stageW / aw, stageH / ah)));
-    this.stage.style.backgroundImage = `url("${assetUrl(`${mobile ? 'bgm' : 'bg'}_${this.scene().bg}`)}")`;
+    const s = Math.max(1, Math.ceil(Math.max(stageW / aw, fullH / ah)));
+    this.stage.style.backgroundImage = `url("${assetUrl(`${mobile ? 'bgm' : 'bg'}_${sceneOf(this.activeId).bg}`)}")`;
     this.stage.style.backgroundSize = `${aw * s}px ${ah * s}px`;
     this.active?.layout(this.layoutInfo);
     this.fit();
@@ -296,7 +258,7 @@ export class App {
     for (let i = 0; i < 32 && v.el.scrollHeight > v.el.clientHeight + 1; i++) if (!v.shrink()) break;
   }
 
-  /** Header balance and nav badges. */
+  /** Header balance, and what is waiting in every workshop and at every bench. */
   refresh(): void {
     const g = this.game;
     if (g.state.coins !== this.shownCoins) {
@@ -309,10 +271,10 @@ export class App {
         this.coinsEl.classList.add('bump');
       }
     }
+    const waiting = benchCounts(g);
+    if (this.shop) this.signs[this.shop].update(waiting);
     const counts: Partial<Record<NavId, number>> = {
-      smash: g.queue('smash').length,
-      cut: g.queue('cut').length,
-      polish: g.queue('polish').length,
+      lapidary: WORKSHOPS.lapidary.reduce((n, id) => n + waiting[id], 0),
       forge: g.forge.lots().length,
     };
     for (const [id, els] of this.badges) {
@@ -398,7 +360,7 @@ export class App {
         onClick: () => {
           g.resetSave(Math.floor(Math.random() * 2 ** 31));
           this.tips.reset();
-          this.lastForge = 'crush';
+          this.lastBench = { lapidary: 'smash', forge: 'crush' };
           this.closeMenu();
           this.go('mine');
           this.toast('New workshop started.', 'good');

@@ -41,7 +41,7 @@ export class SmeltView extends OreBench {
     super(app, 'smelt', {
       tip: ['Mind the heat', 'Hold to blow air: it gets hotter. Let go: it cools. Stay on green for 30 seconds.'],
       art: { w: W, h: H },
-      room: { desktop: [440, 330], phone: [8, 400] },
+      room: { desktop: [440, 278], phone: [8, 346] },
       max: 6,
       empty: 'Nothing to smelt',
     });

@@ -170,6 +170,8 @@ export const BALANCE = {
   cast: {
     /** Metal in a finished piece sells for more than the same metal in an ingot. */
     metalFactor: 1.6,
+    /** How long the button is held to fill a mould. Letting go only pauses it: casting never costs metal. */
+    pour: { baseMs: 900, msPerCm3: 200, maxMs: 2500 },
   },
   set: {
     /** Four easy bars, one per prong. */

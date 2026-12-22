@@ -57,7 +57,7 @@ export class SieveView extends OreBench {
     super(app, 'sieve', {
       tip: ['Shake the sieve', 'Drag it left and right, quickly. Too slow does little, too hard throws metal off.'],
       art: { w: W, h: H },
-      room: { desktop: [440, 260], phone: [0, 330] },
+      room: { desktop: [440, 208], phone: [0, 276] },
       max: 6,
       empty: 'Nothing to sieve',
     });

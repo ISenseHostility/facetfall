@@ -10,7 +10,7 @@ import { Hammer } from '../hammer';
 import { play } from '../sound';
 import { TipCard } from '../tip';
 import { button, label, panel, ScoreLine } from '../widgets';
-import { idTag, rareLabel, speciesName } from './names';
+import { rareLabel, speciesName, stoneName } from './names';
 
 export class SmashView implements View {
   readonly id = 'smash' as const;
@@ -47,7 +47,7 @@ export class SmashView implements View {
   private sideRock = h('div', { class: 'side-rock' });
 
   constructor(private app: App) {
-    this.canvas = h('canvas', { class: 'stone-canvas', 'aria-label': 'Sealed stone: tap rock to break it' });
+    this.canvas = h('canvas', { class: 'stone-canvas', 'aria-label': 'Geode: tap rock to break it' });
     this.ctx = ctx2d(this.canvas);
     this.pedestal = h('img', { class: 'pedestal', src: assetUrl('pedestal'), alt: '' });
     this.tip = new TipCard(app, 'smash', 'Break the shell', 'Tap rock to knock off a piece. Hitting the gem costs 5 points.');
@@ -110,7 +110,7 @@ export class SmashView implements View {
     this.canvas.height = n;
     this.ctx = ctx2d(this.canvas);
     const availW = l.mobile ? l.stageW - 16 : l.stageW - 420;
-    const availH = l.mobile ? l.stageH - 330 : l.stageH - 230;
+    const availH = l.mobile ? l.stageH - 270 : l.stageH - 230;
     this.applyScale(Math.max(2, Math.min(10, artScale(Math.min(availW / n, availH / n), l.mobile))));
     this.dirty = true;
   }
@@ -194,7 +194,7 @@ export class SmashView implements View {
         clear(this.empty);
         this.empty.append(
           h('img', { src: assetUrl('geode16'), class: 'sprite icon-4x', alt: '' }),
-          h('h2', null, 'No sealed stones'),
+          h('h2', null, 'No geodes'),
           h('p', null, 'Mine the wall to find one. Every stone you extract waits here.'),
           h('div', { class: 'btn-row' },
             button('Go mine', { kind: 'gold', onClick: () => this.app.go('mine') }),
@@ -212,7 +212,7 @@ export class SmashView implements View {
       this.dirty = true;
       clear(this.queueIcons);
       for (const s of queue.slice(0, 8)) {
-        const b = h('button', { class: `slot-btn ${s.id === stone.id ? 'sel' : ''}`, type: 'button', title: `Stone ${s.id}`, 'aria-label': `Stone ${s.id}` }, stoneIcon(s, 'sprite icon-2x'));
+        const b = h('button', { class: `slot-btn ${s.id === stone.id ? 'sel' : ''}`, type: 'button', title: stoneName(s), 'aria-label': stoneName(s) }, stoneIcon(s, 'sprite icon-2x'));
         b.addEventListener('click', () => {
           if (this.revealed) this.revealed = null;
           g.setActive('smash', s.id);
@@ -222,13 +222,12 @@ export class SmashView implements View {
       if (queue.length === 0) this.queueIcons.appendChild(h('span', { class: 'empty-note' }, 'Queue empty'));
       setText(this.queueText, `${queue.length} left`);
       const known = g.speciesKnown(stone);
-      setText(this.stoneName, known ? speciesName(stone.species, true) : 'Sealed stone');
+      setText(this.stoneName, stoneName(stone));
       const rare = known ? rareLabel(stone.species) : null;
       this.rareTag.hidden = !rare;
       setText(this.rareTag, rare ?? '');
       this.rareTag.classList.toggle('ultra', rare === 'Ultra rare');
-      clear(this.stoneSub);
-      this.stoneSub.append(idTag(stone.id), ` · ${known ? (stone.stage === 'rough' ? 'rough, ready to cut' : 'opening') : 'species unknown'}`);
+      setText(this.stoneSub, !known ? 'Break the shell to see what is inside' : stone.stage === 'rough' ? 'Shell cleared, ready to cut' : 'Half open');
       this.scoreLine.set(g.score(stone), stone.maxScore);
       const layout = buildShell(stone.seed, stone.shell.variant);
       clear(this.pips);

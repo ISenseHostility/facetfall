@@ -8,7 +8,7 @@ import { clear, fmt, h } from '../dom';
 import { castIcon, lotIcon, pieceIcon } from '../metalArt';
 import { play } from '../sound';
 import { button, coin, gradeClass, label, panel } from '../widgets';
-import { idTag, lotName, metalName, originText, pieceName, shapeName, slotsText, speciesName } from './names';
+import { ingotName, lotName, originText, pieceName, shapeName, slotsText, speciesName, stoneName } from './names';
 
 type Tab = App['marketTab'];
 
@@ -17,7 +17,9 @@ interface Offer {
   id: string;
   icon: HTMLCanvasElement;
   name: string;
-  sub: (Node | string)[];
+  /** What it is called in a sentence, when the row's name leaves something out. */
+  fullName?: string;
+  sub: string;
   /** The middle column: score and grade, or how much metal. */
   measure: (Node | string)[];
   price: number;
@@ -84,7 +86,8 @@ export class MarketView implements View {
       id: s.id,
       icon: stoneIcon(s, 'sprite icon-2x'),
       name: speciesName(s.species, true),
-      sub: [`${shapeName(s.cut.shape)} · `, idTag(s.id), fresh ? ' · fresh from polishing' : ` · ${originText(s)}`],
+      fullName: stoneName(s),
+      sub: buying ? shapeName(s.cut.shape) : `${shapeName(s.cut.shape)} · ${fresh ? 'Fresh from polishing' : originText(s)}`,
       measure: [h('span', { class: 'num' }, String(q.score)), h('span', { class: gradeClass(q.grade) }, q.grade)],
       price,
       buying,
@@ -100,7 +103,7 @@ export class MarketView implements View {
       id: l.id,
       icon: lotIcon(l, 'sprite icon-2x'),
       name: lotName(l),
-      sub: [`${share}% metal, ${cm3(l.size)} lump · `, idTag(l.id)],
+      sub: `${share}% metal, ${cm3(l.size)} lump`,
       measure: [h('span', { class: gradeClass(l.grade), title: `Grade ${l.grade}: ${share}% metal` }, l.grade), h('span', { class: 'num vol' }, cm3(metalLeft(l)))],
       price,
       buying: true,
@@ -115,7 +118,7 @@ export class MarketView implements View {
       id: p.id,
       icon: pieceIcon(p, (s) => f.gemIn(s), 'sprite icon-2x'),
       name: pieceName(p),
-      sub: [`${slotsText(p.slots)} · `, idTag(p.id)],
+      sub: slotsText(p.slots),
       measure: [h('span', { class: 'num vol' }, cm3(p.volume))],
       price: f.piecePrice(p),
       buying: false,
@@ -129,8 +132,8 @@ export class MarketView implements View {
     return {
       id: i.id,
       icon: castIcon(i.metal, 'ingot', 'sprite icon-2x'),
-      name: `${metalName(i.metal, true)} ingot`,
-      sub: ['Pure metal · ', idTag(i.id)],
+      name: ingotName(i),
+      sub: 'Pure metal',
       measure: [h('span', { class: 'num vol' }, cm3(i.volume))],
       price: f.ingotPrice(i),
       buying: false,
@@ -209,7 +212,7 @@ export class MarketView implements View {
   }
 
   private item(o: Offer): HTMLElement {
-    return h('div', { class: 'c-item' }, o.icon, h('div', { class: 'item-text' }, h('div', { class: 'item-name' }, o.name), h('div', { class: 'item-sub' }, ...o.sub)));
+    return h('div', { class: 'c-item' }, o.icon, h('div', { class: 'item-text' }, h('div', { class: 'item-name' }, o.name), h('div', { class: 'item-sub' }, o.sub)));
   }
 
   private ghostRow(o: Offer, text: string): HTMLElement {
@@ -240,7 +243,7 @@ export class MarketView implements View {
       if (r.ok) {
         this.app.markTrade();
         play('coin');
-        this.app.toast(`${o.buying ? 'Bought' : 'Sold'} ${o.name} ${o.id} for ${price}.`, 'good');
+        this.app.toast(`${o.buying ? 'Bought' : 'Sold'} ${o.fullName ?? o.name} for ${price}.`, 'good');
       } else {
         play('blocked');
         this.app.toast(r.message, 'bad');

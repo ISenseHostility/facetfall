@@ -13,7 +13,7 @@ import { play } from '../sound';
 import { TimingBar } from '../timingBar';
 import { TipCard } from '../tip';
 import { button, panel, ScoreLine } from '../widgets';
-import { facetSummary, idTag, speciesName } from './names';
+import { facetSummary, stoneName } from './names';
 
 type Anim = { phase: 'result' | 'rotate'; t0: number; from: number; to: number; finished: boolean } | null;
 
@@ -70,7 +70,7 @@ export class CutView implements View {
       app,
       'cut',
       'Hold the button',
-      'The marker sweeps while you hold. Let go on green.',
+      'Let go when the marker is on green.',
     );
     this.workWrap = h('div', { class: 'work-wrap' }, this.work, this.guide);
     this.surface = new HoldSurface(
@@ -311,8 +311,7 @@ export class CutView implements View {
         const cls = fg ? `pip ${PIP_CLASS[fg]}` : i === s.cut.facets.length ? 'pip current' : 'pip';
         this.facetPips.appendChild(h('span', { class: cls, title: fg ?? '' }, fg ? PIP[fg] : ''));
       }
-      clear(this.shapeText);
-      this.shapeText.append(`${speciesName(s.species, true)} · ${shape && locked ? `${SHAPE_INFO[shape].label} · ` : ''}`, idTag(s.id));
+      setText(this.shapeText, stoneName(s));
       // the chosen cut, or an invitation to pick one
       this.picker.hidden = locked;
       this.picker.classList.toggle('btn-gold', !shape);
@@ -323,7 +322,7 @@ export class CutView implements View {
           const info = SHAPE_INFO[shape];
           this.picker.append(
             shapePreview(s.species, shape, 'sprite choice-icon'),
-            h('span', { class: 'choice-text' }, h('span', { class: 'choice-name' }, info.label), h('span', { class: 'choice-note' }, `${info.facets} facets. ${info.blurb}`)),
+            h('span', { class: 'choice-text' }, h('span', { class: 'choice-name' }, info.label), h('span', { class: 'choice-note' }, `${info.facets} facets.`, h('span', { class: 'blurb' }, ` ${info.blurb}`))),
             h('span', { class: 'choice-act' }, 'Change'),
           );
         } else {
@@ -352,7 +351,7 @@ export class CutView implements View {
         const more = g.queue('cut').length;
         this.done.append(
           h('div', { class: 'label' }, 'Cut complete'),
-          h('p', null, `${SHAPE_INFO[shape!].label} ${speciesName(s.species, true).toLowerCase()} with ${tally.perfect} perfect, ${tally.okay} okay and ${tally.rough} rough facets. It is dull until polished.`),
+          h('p', null, `${stoneName(s)} with ${tally.perfect} perfect, ${tally.okay} okay and ${tally.rough} rough facets. It is dull until polished.`),
           h(
             'div',
             { class: 'btn-row' },

@@ -35,7 +35,7 @@ export class GrindView extends OreBench {
     super(app, 'grind', {
       tip: ['Grind it down', 'Hold and rub the pestle through the bowl, round and round, until the gravel is dust.'],
       art: { w: N, h: N },
-      room: { desktop: [480, 170], phone: [8, 270] },
+      room: { desktop: [480, 118], phone: [8, 216] },
       max: 9,
       empty: 'Nothing to grind',
     });

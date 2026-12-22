@@ -8,7 +8,7 @@ import { clear, fmt, h } from '../dom';
 import { castIcon, pieceIcon, settingText } from '../metalArt';
 import { play } from '../sound';
 import { button, coin, gradeClass, panel } from '../widgets';
-import { facetSummary, idTag, metalName, originText, pieceName, shapeName, slotsText, speciesName } from './names';
+import { facetSummary, ingotName, metalName, originText, pieceName, shapeName, slotsText, speciesName, stoneName } from './names';
 
 type Tab = App['collectionTab'];
 
@@ -82,7 +82,7 @@ export class CollectionView implements View {
     const q = g.quote(s);
     return {
       id: s.id,
-      name: speciesName(s.species, true),
+      name: stoneName(s),
       icon: (cls) => stoneIcon(s, cls),
       corner: { text: q.grade, cls: gradeClass(q.grade) },
       price: q.sell,
@@ -111,7 +111,7 @@ export class CollectionView implements View {
     const f = this.app.game.forge;
     return {
       id: i.id,
-      name: `${metalName(i.metal, true)} ingot`,
+      name: ingotName(i),
       icon: (cls) => castIcon(i.metal, 'ingot', cls),
       corner: { text: (i.volume / 1000).toFixed(2), cls: 'volume' },
       price: f.ingotPrice(i),
@@ -157,7 +157,7 @@ export class CollectionView implements View {
       }
       const b = h(
         'button',
-        { class: `slot ${sel && s.id === sel.id ? 'sel' : ''}`, type: 'button', 'data-id': s.id, 'aria-label': `${s.name} ${s.id}` },
+        { class: `slot ${sel && s.id === sel.id ? 'sel' : ''}`, type: 'button', 'data-id': s.id, 'aria-label': `${s.name}, worth ${fmt(s.price)}` },
         s.icon('sprite slot-sprite'),
         s.corner ? h('span', { class: `${s.corner.cls} slot-grade` }, s.corner.text) : null,
       );
@@ -220,8 +220,8 @@ export class CollectionView implements View {
       h(
         'div',
         { class: 'detail-text' },
-        h('div', { class: 'detail-title' }, `✓ Sold · ${sold.name}`),
-        h('div', { class: 'detail-sub' }, idTag(sold.id), ' went to the merchant.'),
+        h('div', { class: 'detail-title' }, '✓ Sold'),
+        h('div', { class: 'detail-sub' }, `${sold.name} went to the merchant.`),
         h('div', { class: 'detail-foot' }, coin(sold.coins, 'big'), h('button', { class: 'btn btn-dark', type: 'button', disabled: true }, '✓ Sold')),
         h('p', null, left ? 'Pick something else from the grid.' : 'Nothing left on this shelf.'),
       ),
@@ -246,7 +246,7 @@ export class CollectionView implements View {
       this.lastKey = '';
       this.render();
       play('coin');
-      this.app.toast(`Sold ${s.name} ${s.id} for ${fmt(r.coins)}.`, 'good');
+      this.app.toast(`Sold ${s.name} for ${fmt(r.coins)}.`, 'good');
     });
     return h('div', { class: 'detail' }, h('div', { class: 'detail-art slot' }, s.icon('sprite detail-sprite')), s.details(), h('div', { class: 'detail-foot' }, coin(s.price, 'big'), s.action(), sellBtn));
   }
@@ -264,7 +264,7 @@ export class CollectionView implements View {
       'div',
       { class: 'detail-text' },
       h('div', { class: 'detail-title' }, `${speciesName(s.species, true)} · ${shapeName(s.cut.shape)}`),
-      h('div', { class: 'detail-sub' }, idTag(s.id), ` · ${originText(s)}`),
+      h('div', { class: 'detail-sub' }, originText(s)),
       row('Score', h('span', null, h('b', { class: 'num' }, `${q.score}`), ` / ${s.maxScore} `, h('span', { class: gradeClass(q.grade) }, q.grade))),
       row('Mining potential', mined && s.miningTaps !== null ? `${s.miningTaps} live taps → ${s.maxScore}` : 'Unknown (bought)'),
       mined ? row('Losses', losses || 'none', losses ? 'bad' : '') : null,
@@ -278,7 +278,7 @@ export class CollectionView implements View {
       'div',
       { class: 'detail-text' },
       h('div', { class: 'detail-title' }, pieceName(p)),
-      h('div', { class: 'detail-sub' }, idTag(p.id), ` · ${slotsText(p.slots)}`),
+      h('div', { class: 'detail-sub' }, slotsText(p.slots)),
       row('Metal', h('span', null, `${cm3(p.volume)} · `, h('span', { class: 'num' }, fmt(castingPrice(p))))),
       ...p.slots.map((s, i) => {
         const gem = f.gemIn(s);
@@ -307,8 +307,8 @@ export class CollectionView implements View {
     return h(
       'div',
       { class: 'detail-text' },
-      h('div', { class: 'detail-title' }, `${metalName(i.metal, true)} ingot`),
-      h('div', { class: 'detail-sub' }, idTag(i.id), ' · pure metal'),
+      h('div', { class: 'detail-title' }, ingotName(i)),
+      h('div', { class: 'detail-sub' }, 'Pure metal'),
       row('Volume', cm3(i.volume)),
       row('In the crucible', cm3(f.molten(i.metal))),
     );

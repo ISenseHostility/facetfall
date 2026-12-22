@@ -2,14 +2,14 @@ import { BALANCE } from '../core/balance';
 import { ORE_STEPS, type OreStep } from '../core/forge';
 import { cm3, metalLeft } from '../core/metal';
 import type { OreLot } from '../core/types';
-import { artScale, artStep, FORGE_NAV, type App, type ForgeView, type Layout, type View } from './app';
+import { artScale, artStep, type App, type Layout, type View } from './app';
 import { assetUrl, ctx2d } from './assets';
 import { clear, h, setText } from './dom';
 import { lotIcon } from './metalArt';
-import { StepRail } from './rail';
 import { TipCard } from './tip';
 import { Bar, button, gradeClass, label, panel } from './widgets';
-import { idTag, lotName } from './views/names';
+import { BENCHES, type ForgeView } from './workshops';
+import { lotName } from './views/names';
 
 export interface BenchSpec {
   tip: [title: string, text: string];
@@ -24,7 +24,7 @@ export interface BenchSpec {
 
 /**
  * One of the five benches that work on a lot of ore. It keeps the frame the same
- * everywhere: rail on top, art with the tip, and a panel with the lot, its metal,
+ * everywhere: art with the tip, and a panel with the lot, its metal,
  * what the bench adds, and where to go next.
  */
 export abstract class OreBench implements View {
@@ -44,7 +44,6 @@ export abstract class OreBench implements View {
   protected finished: OreLot | null = null;
   protected lastKey = '';
   private readonly side: HTMLElement;
-  private readonly rail: StepRail;
   private readonly empty = h('div', { class: 'empty-state panel', hidden: true });
   private readonly hint = h('p', { class: 'hint outlined' });
   private readonly name = h('div', { class: 'stone-name' });
@@ -61,7 +60,6 @@ export abstract class OreBench implements View {
     readonly id: OreStep,
     protected readonly spec: BenchSpec,
   ) {
-    this.rail = new StepRail(app, id);
     this.tip = new TipCard(app, id, ...spec.tip);
     this.canvas = h('canvas', { class: 'bench-canvas' });
     this.canvas.width = spec.art.w;
@@ -79,7 +77,7 @@ export abstract class OreBench implements View {
       this.actions,
       this.queueRow,
     );
-    this.el = h('section', { class: `view view-forge view-ore view-${id}` }, this.rail.el, this.bench, this.side, this.empty, this.hint);
+    this.el = h('section', { class: `view view-forge view-ore view-${id}` }, this.bench, this.side, this.empty, this.hint);
   }
 
   // ---- what a bench fills in
@@ -167,7 +165,6 @@ export abstract class OreBench implements View {
   }
 
   render(): void {
-    this.rail.update();
     const f = this.app.game.forge;
     const lot = this.lot();
     this.empty.hidden = !!lot;
@@ -193,7 +190,7 @@ export abstract class OreBench implements View {
       this.grade.className = gradeClass(lot.grade);
       this.grade.title = `Grade ${lot.grade}: ${Math.round(BALANCE.ore.gradeShare[lot.grade] * 100)}% metal`;
       clear(this.sub);
-      this.sub.append(idTag(lot.id), ` · ${Math.round(BALANCE.ore.gradeShare[lot.grade] * 100)}% metal, ${cm3(lot.size)}`);
+      this.sub.append(`${Math.round(BALANCE.ore.gradeShare[lot.grade] * 100)}% metal, ${cm3(lot.size)} lump`);
       this.metalBar.set(metalLeft(lot) / lot.metalIn);
       setText(this.metalText, cm3(metalLeft(lot)));
       this.doneText.hidden = !done;
@@ -215,7 +212,7 @@ export abstract class OreBench implements View {
   private renderActions(lot: OreLot, waiting: number): void {
     const next = this.nextStep();
     this.actions.append(
-      button(FORGE_NAV[next].label, {
+      button(BENCHES[next].label, {
         kind: 'gold',
         cls: 'next-step',
         onClick: () => {
@@ -251,7 +248,7 @@ export abstract class OreBench implements View {
     if (this.queueRow.hidden) return;
     this.queueRow.append(label('Waiting'));
     for (const q of queue.slice(0, 6)) {
-      const b = h('button', { class: `slot-btn ${q === lot ? 'sel' : ''}`, type: 'button', title: `${lotName(q)} ${q.id}`, 'aria-label': `${lotName(q)} ${q.id}` }, lotIcon(q, 'sprite icon-1x'));
+      const b = h('button', { class: `slot-btn ${q === lot ? 'sel' : ''}`, type: 'button', title: lotName(q), 'aria-label': `${lotName(q)}, grade ${q.grade}` }, lotIcon(q, 'sprite icon-1x'));
       b.addEventListener('click', () => {
         this.release();
         this.finished = null;
@@ -275,20 +272,20 @@ export abstract class OreBench implements View {
     clear(this.empty);
     const n = before ? f.queue(before).length : 0;
     this.empty.append(
-      h('img', { src: assetUrl(FORGE_NAV[this.id].icon), class: 'sprite icon-4x', alt: '' }),
+      h('img', { src: assetUrl(BENCHES[this.id].icon), class: 'sprite icon-4x', alt: '' }),
       h('h2', null, this.spec.empty),
       h(
         'p',
         null,
         before
-          ? `${n} lot${n > 1 ? 's' : ''} waiting at ${FORGE_NAV[before].label}. ${FORGE_NAV[this.id].label} comes after that.`
+          ? `${n} lot${n > 1 ? 's' : ''} waiting at ${BENCHES[before].label}. ${BENCHES[this.id].label} comes after that.`
           : 'Buy raw ore at the market, then crush, grind, sieve, separate and smelt it.',
       ),
       h(
         'div',
         { class: 'btn-row' },
         before
-          ? button(`Go to ${FORGE_NAV[before].label}`, { kind: 'gold', onClick: () => this.app.go(before) })
+          ? button(`Go to ${BENCHES[before].label}`, { kind: 'gold', onClick: () => this.app.go(before) })
           : button('Buy ore', {
               kind: 'gold',
               onClick: () => {

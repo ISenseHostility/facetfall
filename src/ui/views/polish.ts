@@ -10,7 +10,7 @@ import { clear, fmt, h, setText } from '../dom';
 import { play } from '../sound';
 import { TipCard } from '../tip';
 import { Bar, button, coin, gradeClass, label, panel, ScoreLine } from '../widgets';
-import { idTag, shapeName, speciesName } from './names';
+import { shapeName, speciesName, stoneName } from './names';
 
 export class PolishView implements View {
   readonly id = 'polish' as const;
@@ -323,8 +323,7 @@ export class PolishView implements View {
       clear(this.icon);
       this.icon.appendChild(stoneIcon(s, 'sprite icon-2x'));
       setText(this.name, speciesName(s.species, true));
-      clear(this.sub);
-      this.sub.append(`${shapeName(s.cut.shape)} · `, idTag(s.id));
+      setText(this.sub, `${shapeName(s.cut.shape)}, ${s.cut.facets.length} facets`);
       // pads
       clear(this.pads);
       PADS.forEach((pad, i) => {
@@ -377,14 +376,15 @@ export class PolishView implements View {
       const queue = g.queue('polish');
       if (queue.length > 1) {
         this.queueRow.append(label('Waiting'));
-        for (const o of queue) {
-          const b = h('button', { class: `slot-btn ${o.id === s.id ? 'sel' : ''}`, type: 'button', title: o.id }, stoneIcon(o, 'sprite icon-2x'));
+        for (const o of queue.slice(0, 6)) {
+          const b = h('button', { class: `slot-btn ${o.id === s.id ? 'sel' : ''}`, type: 'button', title: stoneName(o), 'aria-label': stoneName(o) }, stoneIcon(o, 'sprite icon-1x'));
           b.addEventListener('click', () => {
             this.endStroke();
             g.setActive('polish', o.id);
           });
           this.queueRow.appendChild(b);
         }
+        if (queue.length > 6) this.queueRow.append(h('span', { class: 'num' }, `+${queue.length - 6}`));
       }
       // finish panel
       this.finish.hidden = !complete;
@@ -437,7 +437,7 @@ export class PolishView implements View {
         const r = g.keep(s.id);
         if (r.ok) {
           play('coin');
-          this.app.toast(`${speciesName(s.species, true)} added to your collection.`, 'good');
+          this.app.toast(`${stoneName(s)} added to your collection.`, 'good');
         } else this.app.toast(r.message, 'bad');
       }),
     );
@@ -447,7 +447,7 @@ export class PolishView implements View {
         const r = g.sell(s.id);
         if (r.ok) {
           play('coin');
-          this.app.toast(`Sold for ${fmt(r.coins)} coins.`, 'good');
+          this.app.toast(`Sold ${stoneName(s)} for ${fmt(r.coins)}.`, 'good');
         } else this.app.toast(r.message, 'bad');
       }),
     );

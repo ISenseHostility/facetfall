@@ -126,14 +126,44 @@ const SPECIES_NAME = /ruby|sapphire|emerald|amethyst|diamond|topaz|garnet|aquama
 const CUT_COUNT = 20;
 const sellPrice = (sp, score) => Math.round(BASE_COINS[sp] * (0.25 + 1.75 * (score / 100) ** 2));
 
+const BENCHES = { lapidary: ['smash', 'cut', 'polish'], forge: ['crush', 'grind', 'sieve', 'separate', 'smelt', 'cast', 'set'] };
+
+/** To a screen the way a player goes there: its tab, and for a bench then its place on the sign. */
 async function go(page, input, view, mobile) {
-  const sel = mobile ? `.tabbar .tab[data-view="${view}"]` : `.tabs .tab[data-view="${view}"]`;
-  const box = await page.locator(sel).boundingBox();
-  await input.tap(box.x + box.width / 2, box.y + box.height / 2);
-  // Forge opens the bench where work is waiting
-  const benches = ['crush', 'grind', 'sieve', 'separate', 'smelt', 'cast', 'set'];
-  await page.waitForFunction((v) => v.includes(window.facetfall.app.current), view === 'forge' ? benches : [view]);
+  const shop = Object.keys(BENCHES).find((k) => BENCHES[k].includes(view)) ?? null;
+  const sel = `${mobile ? '.tabbar' : '.tabs'} .tab[data-view="${shop ?? view}"]`;
+  const press = async (box) => input.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await press(await page.locator(sel).boundingBox());
+  // a workshop opens the bench where work is waiting
+  await page.waitForFunction((v) => v.includes(window.facetfall.app.current), BENCHES[shop ?? view] ?? [view]);
+  if (shop && (await page.evaluate(() => window.facetfall.app.current)) !== view) {
+    await sleep(700); // the sign has come to rest
+    await press(await page.locator(`.sign-step[data-step="${view}"]`).boundingBox());
+    await page.waitForFunction((v) => window.facetfall.app.current === v, view);
+  }
   await sleep(120);
+}
+
+/** The sign of a workshop: all its benches in order, on chains from the ceiling, clear of the bench below. */
+async function signCheck(page, shop, view) {
+  await sleep(700);
+  const r = await page.evaluate(() => {
+    const box = (sel) => document.querySelector(sel).getBoundingClientRect();
+    const stage = box('.stage');
+    const board = box('.sign-board');
+    const steps = [...document.querySelectorAll('.sign-step')];
+    return {
+      steps: steps.map((e) => e.dataset.step),
+      on: steps.filter((e) => e.getAttribute('aria-current')).map((e) => e.dataset.step),
+      hangs: board.top - stage.top,
+      chains: [...document.querySelectorAll('.sign-chain')].map((e) => e.getBoundingClientRect()).filter((c) => c.top <= stage.top && c.bottom >= board.top - 4).length,
+      inside: board.left >= 0 && board.right <= innerWidth,
+      clear: box('.view').top - board.bottom,
+      small: steps.filter((e) => e.getBoundingClientRect().width < 40 || e.getBoundingClientRect().height < 44).length,
+    };
+  });
+  check(JSON.stringify(r.steps) === JSON.stringify(BENCHES[shop]) && r.on.join() === view, `the ${shop} sign shows its benches, ${view} lit (${r.steps.join(' ')})`);
+  check(r.chains === 2 && r.hangs > 0 && r.inside && r.clear >= -1 && !r.small, `the sign hangs from the ceiling on two chains (${JSON.stringify({ ...r, steps: undefined })})`);
 }
 
 async function tapLocator(page, input, locator) {
@@ -194,6 +224,8 @@ async function mine(page, input, { taps, mobile, label }) {
   section = `${label} mine`;
   const pts = await wallPoints(page);
   check(pts.on.length > 1000, `wall has rock pixels to tap (${pts.on.length})`);
+  const face = await page.evaluate(() => [document.querySelector('.wall-canvas').width, document.querySelector('.wall-canvas').height]);
+  check(face[0] - face[1] === 152 - 104, `the wall lies on its long side, on every screen (${face.join('x')})`);
   const pick = (i) => pts.on[(i * 7919) % pts.on.length];
   // off-wall and UI presses do nothing
   if (pts.off.length) {
@@ -490,8 +522,14 @@ async function layoutCheck(page, what) {
     }
     return out;
   });
+  // things go by their names: an ID in the text, a tooltip or a label is a slip
+  const ids = await page.evaluate(() => {
+    const text = [document.body.innerText, ...[...document.querySelectorAll('[title], [aria-label]')].flatMap((e) => [e.title, e.getAttribute('aria-label') ?? ''])];
+    return text.flatMap((t) => t.match(/\b[A-Z]{2}-\d{3,}(-\w+)?/g) ?? []);
+  });
   const prev = section;
   section = 'layout';
+  if (ids.length) check(false, `${what}: no item IDs on screen ${JSON.stringify(ids)}`);
   check(bad.length === 0, `${what}: controls inside the stage ${bad.length ? JSON.stringify(bad) : ''}`);
   section = prev;
 }
@@ -1050,6 +1088,7 @@ async function desktopRun(browser) {
   await shot(page, `${label}-collection`);
   for (const v of ['mine', 'smash', 'cut', 'polish']) {
     await go(page, input, v, false);
+    if (v !== 'mine') await signCheck(page, 'lapidary', v);
     await shot(page, `${label}-empty-${v}`);
   }
   section = 'desktop reset';
@@ -1158,6 +1197,7 @@ async function mobileRun(browser) {
   await marketChecks(page, input, { label, mobile: true });
   for (const v of ['mine', 'smash', 'cut', 'polish']) {
     await go(page, input, v, true);
+    if (v !== 'mine') await signCheck(page, 'lapidary', v);
     await shot(page, `${label}-empty-${v}`);
   }
   section = 'mobile';
@@ -1597,6 +1637,15 @@ async function smeltOre(page, input, id, { label, mobile }) {
   return { metal: l0.metal, got };
 }
 
+/** Hold the button until the mould is full. */
+async function pour(page, input) {
+  const hb = await holdButton(page);
+  await input.down(hb.x, hb.y);
+  await page.waitForSelector('.cast-result:not([hidden])', { timeout: 8000 });
+  await input.up();
+  await sleep(100);
+}
+
 async function castAll(page, input, { metal, got }, { label, mobile }) {
   section = `${label} cast`;
   if (mobile) await tipCheck(page, section, '.bench-canvas');
@@ -1609,14 +1658,27 @@ async function castAll(page, input, { metal, got }, { label, mobile }) {
   await sleep(80);
   const size = Number(await page.locator('.amount').inputValue());
   check(size > got * 0.15 && size < got * 0.55, `the slider sets the size of the ingot (${size} of ${got} mm³)`);
-  await tapLocator(page, input, page.locator('.cast-btn'));
-  await sleep(200);
+  // letting go early only pauses the pour
+  const text = () => page.locator('.hold-btn').textContent();
+  const hb = await holdButton(page);
+  await input.tap(hb.x, hb.y);
+  await sleep(100);
   let st = await S(page);
+  check(Object.keys(st.ingots).length === 0 && st.crucible[metal] === got, 'a tap casts nothing and costs nothing');
+  await input.hold(hb.x, hb.y, 500);
+  await sleep(1500);
+  st = await S(page);
+  check(Object.keys(st.ingots).length === 0 && st.crucible[metal] === got, `letting go half-way costs no metal (${st.crucible[metal]} of ${got})`);
+  check(/continue/i.test(await text()), `the pour waits to go on ("${await text()}")`);
+  await shot(page, `${label}-cast-paused`);
+  // with the tip gone the button may have moved
+  await pour(page, input);
+  st = await S(page);
   const ingot = Object.values(st.ingots)[0];
   check(!!ingot && ingot.volume === size && st.crucible[metal] === got - size, `the ingot took exactly that much (${ingot && ingot.volume}, ${st.crucible[metal]} left)`);
   check((await page.locator('.cast-result').textContent()).includes(coinText(ingotCoins(metal, size))), 'the panel shows what the ingot sells for');
   await page.waitForTimeout(700);
-  await shot(page, `${label}-cast-pour`);
+  await shot(page, `${label}-cast-ingot`);
   await sleep(900);
   // melt it back
   await tapLocator(page, input, page.locator('.cast-result button', { hasText: 'Cast more' }));
@@ -1639,8 +1701,7 @@ async function castAll(page, input, { metal, got }, { label, mobile }) {
   check(cards.slice(1).every((c) => c.off === Number(c.note) * 1000 > got), 'a piece can be picked exactly when there is enough metal for it');
   await tapLocator(page, input, page.locator('.shape-card[data-item="ring"]'));
   await sleep(120);
-  await tapLocator(page, input, page.locator('.cast-btn'));
-  await sleep(200);
+  await pour(page, input);
   st = await S(page);
   const ring = Object.values(st.pieces)[0];
   check(!!ring && ring.item === 'ring' && ring.volume === RING.volume && st.crucible[metal] === got - RING.volume, `a ring takes 0.60 cm³ (${st.crucible[metal]} left)`);
@@ -1772,6 +1833,8 @@ async function setGems(page, input, { ring, worth }, { label, mobile }) {
   await input.tap(c.x, c.y);
   await sleep(250);
   const st2 = await S(page);
+  const receipt = await page.locator('.detail-panel').textContent();
+  check(/\w+ ring went to the merchant\./.test(receipt), `the receipt calls the ring by its name (${receipt.slice(0, 60)})`);
   check(st2.coins === st.coins + total && !st2.pieces[ring] && !(st2.stones[gem] && st2.stones[gem].owner === 'player'), `the ring sold once, gem and all, for ${total}`);
 }
 
@@ -1866,6 +1929,7 @@ async function forgeRun(browser, mobile) {
   section = label;
   await go(page, input, 'forge', mobile);
   check(/No ore/.test(await page.locator('.empty-state').textContent()), 'an empty forge says where to get ore');
+  await signCheck(page, 'forge', 'crush');
   const o = { label, mobile };
   const id = await buyOre(page, input, o);
   await crushOre(page, input, id, o);
@@ -1889,6 +1953,7 @@ async function forgePhonesRun(browser) {
     [[390, 664], [360, 640], [412, 732], [430, 932]].map(async ([width, height]) => {
       const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: DSF, hasTouch: true, isMobile: true });
       const page = await ctx.newPage();
+      const input = new Input(page, true, await ctx.newCDPSession(page));
       const name = `${width}x${height}`;
       const look = async (what, art) => {
         await sleep(220);
@@ -1924,6 +1989,7 @@ async function forgePhonesRun(browser) {
         app.go('crush');
       });
       await look('crush', '.crush-canvas');
+      await signCheck(page, 'forge', 'crush');
       for (const [view, stage] of [['grind', 'gravel'], ['sieve', 'dust'], ['separate', 'sifted'], ['smelt', 'concentrate']]) {
         await page.evaluate(({ view, stage }) => {
           for (const l of window.T.lots.slice(0, 3)) window.T.to(l, stage);
@@ -1958,7 +2024,7 @@ async function forgePhonesRun(browser) {
       await look('cast-necklace');
       await page.evaluate(() => window.facetfall.game.forge.cast('silver', 'ingot', 900));
       await look('cast-with-ingot');
-      await page.locator('.cast-btn').tap();
+      await pour(page, input);
       await look('cast-done');
       await page.locator('.cast-result button', { hasText: 'Set gems' }).tap();
       await page.locator('.gem-choice').tap();

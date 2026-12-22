@@ -55,7 +55,7 @@ export class SeparateView extends OreBench {
     super(app, 'separate', {
       tip: ['One of three ways', 'Each metal has one method that gets it out of the dust. You get one try.'],
       art: { w: W, h: H },
-      room: { desktop: [500, 190], phone: [8, 330] },
+      room: { desktop: [500, 138], phone: [8, 276] },
       max: 7,
       empty: 'Nothing to separate',
     });
