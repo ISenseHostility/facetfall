@@ -1,38 +1,60 @@
 import { BALANCE } from '../../core/balance';
-import type { Stone } from '../../core/types';
+import { cm3, metalLeft, orePrice } from '../../core/metal';
+import { slotOpen } from '../../core/setting';
+import type { Ingot, OreLot, Piece, Stone } from '../../core/types';
 import type { App, Layout, View } from '../app';
 import { stoneIcon } from '../art';
 import { clear, fmt, h } from '../dom';
+import { castIcon, lotIcon, pieceIcon } from '../metalArt';
 import { play } from '../sound';
 import { button, coin, gradeClass, label, panel } from '../widgets';
-import { idTag, originText, shapeName, speciesName } from './names';
+import { idTag, lotName, metalName, originText, pieceName, shapeName, slotsText, speciesName } from './names';
 
-type Tab = 'buy' | 'sell';
+type Tab = App['marketTab'];
+
+/** One line of the list, whatever it is that is traded. */
+interface Offer {
+  id: string;
+  icon: HTMLCanvasElement;
+  name: string;
+  sub: (Node | string)[];
+  /** The middle column: score and grade, or how much metal. */
+  measure: (Node | string)[];
+  price: number;
+  buying: boolean;
+  /** Why it cannot be traded now. */
+  blocked: string | null;
+  trade: () => { ok: true } | { ok: false; message: string };
+}
+
+const COLUMNS: Record<Tab, [item: string, measure: string]> = {
+  gems: ['Gem', 'Score'],
+  ore: ['Ore', 'Metal'],
+  sell: ['Yours', 'Quality'],
+};
 
 export class MarketView implements View {
   readonly id = 'market' as const;
   readonly el: HTMLElement;
-  private tab: Tab = 'buy';
   private chips = h('div', { class: 'chips' });
   private rows = h('div', { class: 'rows' });
   private note = h('p', { class: 'market-note' });
+  private colItem = h('span', { class: 'label c-item' });
+  private colMeasure = h('span', { class: 'label c-score' });
   private lastKey = '';
   /** ids shown in the current tab, in order, so traded rows keep their place */
   private shown: string[] = [];
   /** rows traded in this tab: they stay put as a disabled receipt */
-  private ghosts = new Map<string, { stone: Stone; text: string }>();
+  private ghosts = new Map<string, { offer: Offer; text: string }>();
 
   constructor(private app: App) {
     const head = h('div', { class: 'market-head' }, this.chips, this.note);
-    const cols = h(
-      'div',
-      { class: 'cols' },
-      h('span', { class: 'label c-item' }, 'Gem'),
-      h('span', { class: 'label c-score' }, 'Score'),
-      h('span', { class: 'label c-price' }, 'Price'),
-      h('span', { class: 'label c-trade' }, 'Trade'),
-    );
+    const cols = h('div', { class: 'cols' }, this.colItem, this.colMeasure, h('span', { class: 'label c-price' }, 'Price'), h('span', { class: 'label c-trade' }, 'Trade'));
     this.el = h('section', { class: 'view view-market' }, panel('market-panel', head, cols, this.rows));
+  }
+
+  private get tab(): Tab {
+    return this.app.marketTab;
   }
 
   mount(): void {
@@ -46,123 +68,192 @@ export class MarketView implements View {
     this.lastKey = '';
   }
 
+  // ---------------------------------------------------------------- what is for sale
+
+  private short(price: number): string | null {
+    const { coins } = this.app.game.state;
+    return coins < price ? `Need ${fmt(price - coins)} more coins` : null;
+  }
+
+  private gem(s: Stone, buying: boolean): Offer {
+    const g = this.app.game;
+    const q = g.quote(s);
+    const price = buying ? q.buy : q.sell;
+    const fresh = s.owner === 'player' && s.disposition === 'pending';
+    return {
+      id: s.id,
+      icon: stoneIcon(s, 'sprite icon-2x'),
+      name: speciesName(s.species, true),
+      sub: [`${shapeName(s.cut.shape)} · `, idTag(s.id), fresh ? ' · fresh from polishing' : ` · ${originText(s)}`],
+      measure: [h('span', { class: 'num' }, String(q.score)), h('span', { class: gradeClass(q.grade) }, q.grade)],
+      price,
+      buying,
+      blocked: buying ? (this.short(price) ?? (g.capacityLeft() <= 0 ? 'Collection full' : null)) : null,
+      trade: () => (buying ? g.buy(s.id) : g.sell(s.id)),
+    };
+  }
+
+  private ore(l: OreLot): Offer {
+    const price = orePrice(l);
+    const share = Math.round(BALANCE.ore.gradeShare[l.grade] * 100);
+    return {
+      id: l.id,
+      icon: lotIcon(l, 'sprite icon-2x'),
+      name: lotName(l),
+      sub: [`${share}% metal, ${cm3(l.size)} lump · `, idTag(l.id)],
+      measure: [h('span', { class: gradeClass(l.grade), title: `Grade ${l.grade}: ${share}% metal` }, l.grade), h('span', { class: 'num vol' }, cm3(metalLeft(l)))],
+      price,
+      buying: true,
+      blocked: this.short(price),
+      trade: () => this.app.game.forge.buyOre(l.id),
+    };
+  }
+
+  private jewel(p: Piece): Offer {
+    const f = this.app.game.forge;
+    return {
+      id: p.id,
+      icon: pieceIcon(p, (s) => f.gemIn(s), 'sprite icon-2x'),
+      name: pieceName(p),
+      sub: [`${slotsText(p.slots)} · `, idTag(p.id)],
+      measure: [h('span', { class: 'num vol' }, cm3(p.volume))],
+      price: f.piecePrice(p),
+      buying: false,
+      blocked: p.slots.some(slotOpen) ? 'Finish its setting first' : null,
+      trade: () => f.sellPiece(p.id),
+    };
+  }
+
+  private ingot(i: Ingot): Offer {
+    const f = this.app.game.forge;
+    return {
+      id: i.id,
+      icon: castIcon(i.metal, 'ingot', 'sprite icon-2x'),
+      name: `${metalName(i.metal, true)} ingot`,
+      sub: ['Pure metal · ', idTag(i.id)],
+      measure: [h('span', { class: 'num vol' }, cm3(i.volume))],
+      price: f.ingotPrice(i),
+      buying: false,
+      blocked: null,
+      trade: () => f.sellIngot(i.id),
+    };
+  }
+
+  private offers(tab: Tab): (() => Offer)[] {
+    const g = this.app.game;
+    if (tab === 'gems') return g.stock().map((s) => () => this.gem(s, true));
+    if (tab === 'ore') return g.forge.offers().map((l) => () => this.ore(l));
+    return [...g.sellable().map((s) => () => this.gem(s, false)), ...g.forge.pieces().map((p) => () => this.jewel(p)), ...g.forge.ingots().map((i) => () => this.ingot(i))];
+  }
+
+  // ---------------------------------------------------------------- list
+
   render(): void {
     const g = this.app.game;
-    const stock = g.stock();
+    const s = g.state;
     const mine = g.sellable();
-    const key = `${this.tab}:${g.state.coins}:${stock.map((s) => s.id).join(',')}:${mine.map((s) => s.id + s.disposition).join(',')}:${g.capacityLeft()}:${this.ghosts.size}`;
+    const key = [
+      this.tab, s.coins, g.capacityLeft(), this.ghosts.size,
+      g.stock().map((x) => x.id), g.forge.offers().map((x) => x.id), mine.map((x) => x.id + x.disposition), Object.keys(s.pieces), Object.keys(s.ingots),
+    ].join(':');
     if (key === this.lastKey) return;
     this.lastKey = key;
     clear(this.chips);
-    for (const [t, text, n] of [
-      ['buy', 'Buy', stock.length],
-      ['sell', 'Sell', mine.length],
-    ] as const) {
-      const c = h('button', { class: `chip ${this.tab === t ? 'active' : ''}`, type: 'button', 'aria-pressed': this.tab === t ? 'true' : 'false' }, `${text} (${n})`);
+    for (const [t, text] of [['gems', 'Gems'], ['ore', 'Ore'], ['sell', 'Sell']] as const) {
+      const c = h('button', { class: `chip ${this.tab === t ? 'active' : ''}`, type: 'button', 'data-tab': t, 'aria-pressed': this.tab === t ? 'true' : 'false' }, `${text} (${this.offers(t).length})`);
       c.addEventListener('click', () => {
         if (this.tab !== t) {
           this.shown = [];
           this.ghosts.clear();
         }
-        this.tab = t;
+        this.app.marketTab = t;
         this.lastKey = '';
         this.render();
       });
       this.chips.appendChild(c);
     }
     this.note.textContent =
-      this.tab === 'buy'
+      this.tab === 'gems'
         ? `The merchant asks ${Math.round((BALANCE.market.buyMarkup - 1) * 100)}% over the sale price. Collection space: ${g.capacityLeft()}.`
-        : 'Sale price depends only on species and score. Higher score, higher price.';
+        : this.tab === 'ore'
+          ? 'A better grade means more metal in the lump. New ore comes in every time you smelt.'
+          : 'Gems sell by species and score, metal by volume. Jewellery is worth more than both.';
+    [this.colItem.textContent, this.colMeasure.textContent] = COLUMNS[this.tab];
     clear(this.rows);
-    const list = this.tab === 'buy' ? stock : mine;
+    const list = this.offers(this.tab).map((make) => make());
     // keep the previous order; traded rows become receipts in place, new rows go last
-    const byId = new Map(list.map((s) => [s.id, s]));
+    const byId = new Map(list.map((o) => [o.id, o]));
     const order: string[] = [];
     for (const id of this.shown) if (byId.has(id) || this.ghosts.has(id)) order.push(id);
-    for (const s of list) if (!order.includes(s.id)) order.push(s.id);
+    for (const o of list) if (!order.includes(o.id)) order.push(o.id);
     this.shown = order;
     if (list.length === 0 && this.ghosts.size === 0) {
       this.rows.appendChild(
         h(
           'div',
           { class: 'empty-row' },
-          this.tab === 'buy'
-            ? h('p', null, 'The merchant is restocking. Check back after your next sale.')
-            : h('p', null, 'No finished gems to sell. Polish a gem, or buy one here.'),
-          this.tab === 'sell' ? button('Go to polish', { onClick: () => this.app.go('polish') }) : null,
+          this.tab === 'sell'
+            ? h('p', null, 'Nothing to sell. Polish a gem, or cast something at the forge.')
+            : h('p', null, 'The merchant is restocking. Check back after your next sale.'),
+          this.tab === 'sell' ? h('div', { class: 'btn-row' }, button('Go to polish', { onClick: () => this.app.go('polish') }), button('Go to the forge', { onClick: () => this.app.go('forge') })) : null,
         ),
       );
       return;
     }
     for (const id of order) {
       const live = byId.get(id);
-      if (live && !this.ghosts.has(id)) this.rows.appendChild(this.row(live));
-      else {
-        const gh = this.ghosts.get(id);
-        if (gh) this.rows.appendChild(this.ghostRow(gh.stone, gh.text));
-      }
+      const ghost = this.ghosts.get(id);
+      if (ghost) this.rows.appendChild(this.ghostRow(ghost.offer, ghost.text));
+      else if (live) this.rows.appendChild(this.row(live));
     }
   }
 
-  private ghostRow(s: Stone, text: string): HTMLElement {
+  private item(o: Offer): HTMLElement {
+    return h('div', { class: 'c-item' }, o.icon, h('div', { class: 'item-text' }, h('div', { class: 'item-name' }, o.name), h('div', { class: 'item-sub' }, ...o.sub)));
+  }
+
+  private ghostRow(o: Offer, text: string): HTMLElement {
     const done = h('button', { class: 'btn btn-dark trade-btn', type: 'button', disabled: true }, text);
-    return h(
-      'div',
-      { class: 'row traded', 'data-id': s.id },
-      h('div', { class: 'c-item' }, stoneIcon(s, 'sprite icon-2x'), h('div', { class: 'item-text' }, h('div', { class: 'item-name' }, speciesName(s.species, true)), h('div', { class: 'item-sub' }, `${shapeName(s.cut.shape)} · `, idTag(s.id)))),
-      h('div', { class: 'c-score' }),
-      h('div', { class: 'c-price' }),
-      h('div', { class: 'c-trade' }, done),
-    );
+    const go = o.buying && this.tab === 'ore' ? button('Crush it', { kind: 'gold', cls: 'to-forge', onClick: () => this.toForge(o.id) }) : null;
+    return h('div', { class: 'row traded', 'data-id': o.id }, this.item(o), h('div', { class: 'c-score' }), h('div', { class: 'c-price' }), h('div', { class: 'c-trade' }, go ?? done));
   }
 
-  private row(s: Stone): HTMLElement {
-    const g = this.app.game;
-    const q = g.quote(s);
-    const buying = this.tab === 'buy';
-    const price = buying ? q.buy : q.sell;
-    const sub =
-      s.owner === 'player' && s.disposition === 'pending'
-        ? [`${shapeName(s.cut.shape)} · `, idTag(s.id), ' · fresh from polishing']
-        : [`${shapeName(s.cut.shape)} · `, idTag(s.id), ` · ${originText(s)}`];
-    const btn = button(buying ? `Buy ${fmt(price)}` : `Sell ${fmt(price)}`, { kind: buying ? 'gold' : 'dark', cls: 'trade-btn' });
-    if (buying) {
-      if (g.state.coins < price) {
-        btn.disabled = true;
-        btn.title = `Need ${fmt(price - g.state.coins)} more coins`;
-      } else if (g.capacityLeft() <= 0) {
-        btn.disabled = true;
-        btn.title = 'Collection full';
-      }
-    }
+  private toForge(id: string): void {
+    if (!this.app.tradeReady()) return; // the second half of a double press on Buy
+    this.app.game.setActive('crush', id);
+    this.app.go('crush');
+  }
+
+  private row(o: Offer): HTMLElement {
+    const price = fmt(o.price);
+    const btn = button(o.buying ? `Buy ${price}` : `Sell ${price}`, { kind: o.buying ? 'gold' : 'dark', cls: 'trade-btn', title: o.blocked ?? undefined });
+    btn.disabled = !!o.blocked;
     btn.addEventListener('click', () => {
       if (btn.disabled || !this.app.tradeReady()) return;
       btn.disabled = true;
       // the receipt is recorded first: the trade re-renders the list synchronously
-      this.ghosts.set(s.id, { stone: structuredClone(s), text: buying ? `✓ Bought ${fmt(price)}` : `✓ Sold ${fmt(price)}` });
-      const r = buying ? g.buy(s.id) : g.sell(s.id);
-      if (!r.ok) this.ghosts.delete(s.id);
+      this.ghosts.set(o.id, { offer: o, text: `✓ ${o.buying ? 'Bought' : 'Sold'} ${price}` });
+      const r = o.trade();
+      if (!r.ok) this.ghosts.delete(o.id);
       this.lastKey = '';
       this.render();
       if (r.ok) {
         this.app.markTrade();
         play('coin');
-        this.app.toast(buying ? `Bought ${speciesName(s.species, true)} ${s.id} for ${fmt(price)}.` : `Sold ${speciesName(s.species, true)} ${s.id} for ${fmt(price)}.`, 'good');
+        this.app.toast(`${o.buying ? 'Bought' : 'Sold'} ${o.name} ${o.id} for ${price}.`, 'good');
       } else {
         play('blocked');
         this.app.toast(r.message, 'bad');
       }
     });
-    const why = buying && btn.disabled ? h('span', { class: 'why' }, btn.title) : null;
     return h(
       'div',
-      { class: 'row', 'data-id': s.id },
-      h('div', { class: 'c-item' }, stoneIcon(s, 'sprite icon-2x'), h('div', { class: 'item-text' }, h('div', { class: 'item-name' }, speciesName(s.species, true)), h('div', { class: 'item-sub' }, ...sub))),
-      h('div', { class: 'c-score' }, h('span', { class: 'num' }, String(q.score)), h('span', { class: gradeClass(q.grade) }, q.grade)),
-      h('div', { class: 'c-price' }, coin(price)),
-      h('div', { class: 'c-trade' }, btn, why),
-      label(buying ? 'Buy' : 'Sell', 'mobile-only'),
+      { class: 'row', 'data-id': o.id },
+      this.item(o),
+      h('div', { class: 'c-score' }, ...o.measure),
+      h('div', { class: 'c-price' }, coin(o.price)),
+      h('div', { class: 'c-trade' }, btn, o.blocked ? h('span', { class: 'why' }, o.blocked) : null),
+      label(o.buying ? 'Buy' : 'Sell', 'mobile-only'),
     );
   }
 }

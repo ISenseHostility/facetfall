@@ -1,10 +1,17 @@
+import { ORE_STEPS } from '../core/forge';
 import type { Game } from '../core/game';
+import { ITEM_INFO } from '../core/metal';
+import { METALS } from '../core/types';
 import { assetUrl, installCssImages } from './assets';
 import { clear, fmt, h, prefersReducedMotion, setText } from './dom';
 import { play, setSoundEnabled, unlockAudio } from './sound';
 import { button, coin } from './widgets';
 
-export type ViewId = 'mine' | 'smash' | 'cut' | 'polish' | 'market' | 'collection';
+/** The benches behind the Forge tab, in working order. */
+export const FORGE_VIEWS = [...ORE_STEPS, 'cast', 'set'] as const;
+export type ForgeView = (typeof FORGE_VIEWS)[number];
+export type ViewId = 'mine' | 'smash' | 'cut' | 'polish' | 'market' | 'collection' | ForgeView;
+export type NavId = Exclude<ViewId, ForgeView> | 'forge';
 
 export interface Layout {
   mobile: boolean;
@@ -41,14 +48,37 @@ export interface View {
   shrink?(): boolean;
 }
 
-export const NAV: { id: ViewId; label: string; icon: string; bg: string }[] = [
+export const NAV: { id: NavId; label: string; icon: string; bg: string }[] = [
   { id: 'mine', label: 'Mine', icon: 'i_pick', bg: 'mine' },
   { id: 'smash', label: 'Smash', icon: 'i_hammer', bg: 'smash' },
   { id: 'cut', label: 'Cut', icon: 'i_cut', bg: 'cut' },
   { id: 'polish', label: 'Polish', icon: 'i_sparkle', bg: 'polish' },
+  { id: 'forge', label: 'Forge', icon: 'i_forge', bg: 'furnace' },
   { id: 'market', label: 'Market', icon: 'i_coin', bg: 'market' },
   { id: 'collection', label: 'Collection', icon: 'i_chest', bg: 'collection' },
 ];
+
+export const FORGE_NAV: Record<ForgeView, { label: string; icon: string; bg: string }> = {
+  crush: { label: 'Crush', icon: 'i_hammer', bg: 'mill' },
+  grind: { label: 'Grind', icon: 'i_grind', bg: 'mill' },
+  sieve: { label: 'Sieve', icon: 'i_sieve', bg: 'mill' },
+  separate: { label: 'Separate', icon: 'i_separate', bg: 'mill' },
+  smelt: { label: 'Smelt', icon: 'i_smelt', bg: 'furnace' },
+  cast: { label: 'Cast', icon: 'i_cast', bg: 'furnace' },
+  set: { label: 'Set', icon: 'i_set', bg: 'cut' },
+};
+
+const isForge = (id: ViewId): id is ForgeView => (FORGE_VIEWS as readonly string[]).includes(id);
+export const isView = (id: string): id is ViewId | 'forge' => id === 'forge' || NAV.some((n) => n.id === id) || (FORGE_VIEWS as readonly string[]).includes(id);
+
+/** What is waiting at every bench of the forge: lots, metals in the crucible, pieces with room for a gem. */
+export function forgeCounts(g: Game): Record<ForgeView, number> {
+  const f = g.forge;
+  const n = Object.fromEntries(ORE_STEPS.map((s) => [s, f.queue(s).length])) as Record<ForgeView, number>;
+  n.cast = METALS.filter((m) => f.molten(m) > 0).length;
+  n.set = f.settable().length;
+  return n;
+}
 
 const TIP_KEY = 'facetfall.tips';
 
@@ -97,7 +127,11 @@ export class App {
   private ac: AbortController | null = null;
   private coinsEl: HTMLElement;
   private titleEl: HTMLElement;
-  private badges = new Map<ViewId, HTMLElement[]>();
+  private badges = new Map<NavId, HTMLElement[]>();
+  /** Which list the market and the collection open with. */
+  marketTab: 'gems' | 'ore' | 'sell' = 'gems';
+  collectionTab: 'gems' | 'jewellery' | 'ingots' = 'gems';
+  private lastForge: ForgeView = 'crush';
   private toastBox: HTMLElement;
   private menu: HTMLElement;
   private shownCoins = -1;
@@ -172,7 +206,20 @@ export class App {
     this.views.set(view.id, view);
   }
 
-  go(id: ViewId): void {
+  /** The bench to open from the Forge tab: the last one if there is work on it, else the lot that is furthest along. */
+  private forgeBench(): ForgeView {
+    if (isForge(this.activeId)) return this.activeId;
+    const n = forgeCounts(this.game);
+    if (n[this.lastForge]) return this.lastForge;
+    const step = [...ORE_STEPS].reverse().find((s) => n[s] > 0);
+    if (step) return step;
+    const smallest = Math.min(...Object.values(ITEM_INFO).map((i) => i.volume));
+    if (METALS.some((m) => this.game.forge.molten(m) >= smallest)) return 'cast';
+    return n.set ? 'set' : 'crush';
+  }
+
+  go(to: ViewId | 'forge'): void {
+    const id = to === 'forge' ? this.forgeBench() : to;
     if (this.active && this.activeId === id) return;
     this.closeMenu();
     if (this.active) {
@@ -183,6 +230,7 @@ export class App {
     const view = this.views.get(id);
     if (!view) return;
     this.activeId = id;
+    if (isForge(id)) this.lastForge = id;
     this.active = view;
     this.ac = new AbortController();
     this.stage.dataset.view = id;
@@ -193,18 +241,23 @@ export class App {
     view.mount(this.ac.signal);
     view.render();
     for (const b of this.root.querySelectorAll<HTMLButtonElement>('.tab')) {
-      const on = b.dataset.view === id;
+      const on = b.dataset.view === (isForge(id) ? 'forge' : id);
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     }
-    setText(this.titleEl, NAV.find((n) => n.id === id)!.label);
+    setText(this.titleEl, this.scene().label);
     try {
       history.replaceState(null, '', `#${id}`);
     } catch {
       /* ignore */
     }
     this.refresh();
+  }
+
+  private scene(): { label: string; bg: string } {
+    const id = this.activeId;
+    return isForge(id) ? FORGE_NAV[id] : NAV.find((n) => n.id === id)!;
   }
 
   view(id: ViewId): View | undefined {
@@ -228,10 +281,9 @@ export class App {
     // phone with the browser's own bars showing: slimmer panels, no repeated hints
     this.root.classList.toggle('short', mobile && stageH < 620);
     // Scene art at the largest whole-number scale that covers the stage.
-    const nav = NAV.find((n) => n.id === this.activeId)!;
     const [aw, ah] = mobile ? [98, 174] : [320, 178];
     const s = Math.max(1, Math.ceil(Math.max(stageW / aw, stageH / ah)));
-    this.stage.style.backgroundImage = `url("${assetUrl(`${mobile ? 'bgm' : 'bg'}_${nav.bg}`)}")`;
+    this.stage.style.backgroundImage = `url("${assetUrl(`${mobile ? 'bgm' : 'bg'}_${this.scene().bg}`)}")`;
     this.stage.style.backgroundSize = `${aw * s}px ${ah * s}px`;
     this.active?.layout(this.layoutInfo);
     this.fit();
@@ -257,10 +309,11 @@ export class App {
         this.coinsEl.classList.add('bump');
       }
     }
-    const counts: Partial<Record<ViewId, number>> = {
+    const counts: Partial<Record<NavId, number>> = {
       smash: g.queue('smash').length,
       cut: g.queue('cut').length,
       polish: g.queue('polish').length,
+      forge: g.forge.lots().length,
     };
     for (const [id, els] of this.badges) {
       const n = counts[id] ?? 0;
@@ -339,12 +392,13 @@ export class App {
       },
     });
     confirmBox.append(
-      h('p', null, 'Erase every stone, gem and coin and start over?'),
+      h('p', null, 'Erase every stone, gem, metal and coin and start over?'),
       button('Yes, reset', {
         kind: 'gold',
         onClick: () => {
           g.resetSave(Math.floor(Math.random() * 2 ** 31));
           this.tips.reset();
+          this.lastForge = 'crush';
           this.closeMenu();
           this.go('mine');
           this.toast('New workshop started.', 'good');
@@ -354,7 +408,11 @@ export class App {
     );
     this.menu.append(
       h('div', { class: 'menu-title label' }, 'Workshop'),
-      h('p', { class: 'menu-stats' }, `Stones mined: ${g.state.stats.extracted} · Sold: ${g.state.stats.sold} · Bought: ${g.state.stats.bought}`),
+      h(
+        'p',
+        { class: 'menu-stats' },
+        `Stones mined: ${g.state.stats.extracted} · Ores smelted: ${g.state.stats.smelted} · Cast: ${g.state.stats.cast} · Sold: ${g.state.stats.sold} · Bought: ${g.state.stats.bought}`,
+      ),
       sound,
       button('Show tips again', {
         onClick: () => {

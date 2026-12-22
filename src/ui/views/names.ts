@@ -1,6 +1,8 @@
-import type { FacetResult, Shape, Species, Stone } from '../../core/types';
+import type { FacetResult, GemSlot, Metal, Method, OreLot, OreStage, Piece, Shape, Species, Stone } from '../../core/types';
 import { BALANCE } from '../../core/balance';
 import { facetGrade, SHAPE_INFO } from '../../core/cut';
+import { ITEM_INFO, METAL_INFO } from '../../core/metal';
+import { slotEmpty } from '../../core/setting';
 import { h } from '../dom';
 
 const NAMES: Record<Species, string> = {
@@ -63,4 +65,36 @@ export function originText(stone: Stone): string {
 /** A stone ID in the label face: Pixelify draws 5 like S and 8 like B. */
 export function idTag(id: string): HTMLSpanElement {
   return h('span', { class: 'stone-id' }, id);
+}
+
+export function metalName(m: Metal, capital = false): string {
+  const n = METAL_INFO[m].name;
+  return capital ? n : n.toLowerCase();
+}
+
+const STAGE_NAME: Record<OreStage, (metal: string) => string> = {
+  raw: (m) => `${m} ore`,
+  gravel: (m) => `${m} gravel`,
+  dust: (m) => `${m} dust`,
+  sifted: (m) => `Sifted ${m.toLowerCase()} dust`,
+  concentrate: (m) => `${m} concentrate`,
+};
+
+/** "Copper ore", "Copper gravel", … whatever is left of the lump by now. */
+export function lotName(lot: OreLot): string {
+  return STAGE_NAME[lot.stage](metalName(lot.metal, true));
+}
+
+export const METHOD_NAME: Record<Method, string> = { pan: 'Panning', magnet: 'Magnet', froth: 'Froth flotation' };
+
+/** "Silver ring" */
+export function pieceName(p: Pick<Piece, 'metal' | 'item'>): string {
+  return `${metalName(p.metal, true)} ${ITEM_INFO[p.item].name.toLowerCase()}`;
+}
+
+/** "2 gem slots, 1 set", or "No gem slots". */
+export function slotsText(slots: readonly GemSlot[]): string {
+  if (!slots.length) return 'No gem slots';
+  const n = slots.filter((s) => !slotEmpty(s)).length;
+  return `${n} of ${slots.length} gem${slots.length > 1 ? 's' : ''} set`;
 }

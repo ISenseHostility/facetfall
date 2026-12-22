@@ -1,5 +1,6 @@
 import { SPECIES } from '../core/types';
 import { ATLAS, GEM_PALETTES } from '../generated/masks';
+import { FORGE_ATLAS } from '../generated/metals';
 
 const STATIC = [
   'bg_mine', 'bg_smash', 'bg_cut', 'bg_polish', 'bg_market', 'bg_collection',
@@ -11,6 +12,9 @@ const STATIC = [
   'pick', 'hammer', 'cloth', 'felt', 'pedestal', 'geode16', 'geode_sealed',
   'wallface', 'wallface_m', 'shell_0', 'shell_1', 'shell_2', 'shell_3',
   'pad_400', 'pad_1000', 'pad_3000',
+  'bg_mill', 'bg_furnace', 'bgm_mill', 'bgm_furnace',
+  'i_forge', 'i_grind', 'i_sieve', 'i_separate', 'i_smelt', 'i_cast', 'i_set', 'm_pan', 'm_magnet', 'm_froth',
+  'mortar', 'pestle', 'sieve', 'tray', 'pan', 'magnet', 'cell', 'furnace', 'bellows_0', 'bellows_1', 'crucible', 'mould',
 ] as const;
 
 export const IMAGE_NAMES: string[] = [
@@ -19,6 +23,9 @@ export const IMAGE_NAMES: string[] = [
   // finished gems: one atlas per size, a 32x32 cell per species (row) and cut (column)
   'gems_icon',
   'gems_work',
+  // raw ore (metal x lump) and castings (metal x item), 32x32 cells too
+  'ores',
+  'castings',
 ];
 
 export function assetUrl(name: string): string {
@@ -54,20 +61,32 @@ export function img(name: string): HTMLImageElement {
   return im;
 }
 
+/** Where a name that is not a file of its own sits: [atlas, column, row]. */
+function cellOf(name: string): [string, number, number] | null {
+  const m = /^(gemw?|ore|cast)_([a-z0-9]+)_([a-z]+)$/.exec(name);
+  if (!m) return null;
+  const at: [string, number, number] =
+    m[1] === 'ore'
+      ? ['ores', Number(m[2]), FORGE_ATLAS.metals.indexOf(m[3]!)]
+      : m[1] === 'cast'
+        ? ['castings', FORGE_ATLAS.items.indexOf(m[2]!), FORGE_ATLAS.metals.indexOf(m[3]!)]
+        : [m[1] === 'gemw' ? 'gems_work' : 'gems_icon', ATLAS.shapes.indexOf(m[2]!), ATLAS.species.indexOf(m[3]!)];
+  if (!(at[1] >= 0) || at[2] < 0) throw new Error(`no art for ${name}`);
+  return at;
+}
+
 /**
- * Native RGBA pixels of an asset (cached). Finished gems are named
- * `gem_<cut>_<species>` (icon) and `gemw_<cut>_<species>` (workpiece) and come
- * from their atlas.
+ * Native RGBA pixels of an asset (cached). These come from an atlas: finished gems
+ * `gem_<cut>_<species>` (icon) and `gemw_<cut>_<species>` (workpiece), raw ore
+ * `ore_<lump>_<metal>` and castings `cast_<item>_<metal>`.
  */
 export function pixels(name: string): ImageData {
   const hit = pixelCache.get(name);
   if (hit) return hit;
-  const m = /^(gemw?)_([a-z]+)_([a-z]+)$/.exec(name);
-  if (m) {
-    const sheet = pixels(m[1] === 'gemw' ? 'gems_work' : 'gems_icon');
-    const col = ATLAS.shapes.indexOf(m[2]!);
-    const row = ATLAS.species.indexOf(m[3]!);
-    if (col < 0 || row < 0) throw new Error(`no gem art for ${name}`);
+  const at = cellOf(name);
+  if (at) {
+    const [sheetName, col, row] = at;
+    const sheet = pixels(sheetName);
     const cell = new ImageData(32, 32);
     for (let y = 0; y < 32; y++) {
       const from = ((row * 32 + y) * sheet.width + col * 32) * 4;

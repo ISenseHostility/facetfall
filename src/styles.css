@@ -144,7 +144,8 @@ h2 {
 .chip:focus-visible,
 .shape-card:focus-visible,
 .pad-btn:focus-visible,
-.slot-btn:focus-visible {
+.slot-btn:focus-visible,
+.rail-step:focus-visible {
   outline: 3px dashed var(--gold);
   outline-offset: 2px;
 }
@@ -174,6 +175,32 @@ h2 {
 
 .badge[hidden] {
   display: none;
+}
+
+/* seven tabs with their names only fit a small desktop with smaller icons */
+@media (max-width: 1500px) {
+  .topbar {
+    gap: 8px;
+    padding: 0 12px 4px;
+  }
+
+  .tabs {
+    gap: 0;
+  }
+
+  .tab {
+    gap: 4px;
+    padding: 0 2px;
+  }
+
+  .tabs .nav-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .tabs .badge {
+    left: 16px;
+  }
 }
 
 .view-title {
@@ -1787,6 +1814,467 @@ h2 {
   color: var(--muted);
 }
 
+/* ---------------------------------------------------------------- forge */
+
+.view-forge {
+  display: grid;
+  grid-template-columns: auto 380px;
+  grid-template-rows: auto 1fr auto;
+  justify-content: center;
+  align-items: center;
+  column-gap: 36px;
+  row-gap: 4px;
+}
+
+.view-forge > .rail,
+.view-forge > .hint {
+  grid-column: 1 / -1;
+}
+
+.rail {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+
+.rail-step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 6px;
+  border: 8px solid transparent;
+  background: rgba(23, 17, 31, 0.72);
+  background-clip: padding-box;
+  font-family: var(--label);
+  font-size: 16px;
+  text-transform: uppercase;
+  text-shadow: var(--outline);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.rail-step.active {
+  border-image: var(--img-ui-tab) 2 fill / 8px;
+  color: var(--gold);
+}
+
+.rail-step:hover:not(.active) {
+  filter: brightness(1.2);
+}
+
+.rail-icon {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+
+.rail-step .badge {
+  top: -10px;
+  left: auto;
+  right: -8px;
+}
+
+@media (max-width: 1000px) {
+  .rail-label {
+    display: none;
+  }
+
+  .view-forge {
+    grid-template-columns: auto 340px;
+    column-gap: 16px;
+  }
+}
+
+.bench {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.bench-wrap {
+  position: relative;
+  z-index: 2;
+}
+
+.bench-canvas,
+.seat-canvas,
+.piece-canvas,
+.speed-bar {
+  display: block;
+}
+
+.crush-canvas {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.icon-1x {
+  width: 32px;
+  height: 32px;
+}
+
+.bench-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bench-rows .rock-left {
+  margin-top: 0;
+}
+
+.bench-rows .rock-left .label,
+.bench-rows .rock-left .num,
+.bench-side .prog-row .label {
+  flex: none;
+  white-space: nowrap;
+}
+
+.bench-rows .rock-left .pips {
+  flex: 1;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.bench-rows .rock-left .pip {
+  flex: 0 1 16px;
+  min-width: 0;
+}
+
+.set-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* nothing to aim at before there is a gem */
+.hold-surface:has(.btn:disabled) canvas {
+  opacity: 0.35;
+}
+
+.cast-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kv .v {
+  text-align: right;
+}
+
+.bench-done {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.metal-row .num {
+  white-space: nowrap;
+}
+
+.bench-side .prog-row {
+  grid-template-columns: 112px 1fr 88px;
+}
+
+.grind-wrap {
+  touch-action: none;
+  cursor: grab;
+}
+
+.pestle {
+  position: absolute;
+  pointer-events: none;
+}
+
+.pestle.held {
+  filter: brightness(1.08);
+}
+
+.view-sieve .bench {
+  touch-action: none;
+  cursor: grab;
+}
+
+.view-sieve .bench.held {
+  cursor: grabbing;
+}
+
+.gauge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.gauge-word,
+.heat-word {
+  font-family: var(--label);
+  font-size: 16px;
+  line-height: 20px;
+  text-transform: uppercase;
+}
+
+.gauge-word.good,
+.heat-word.green {
+  color: var(--good);
+}
+
+.gauge-word.hard,
+.heat-word.hot {
+  color: var(--bad);
+}
+
+.gauge-word.slow,
+.heat-word.cold {
+  color: #9cc0ff;
+}
+
+.methods,
+.styles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.styles {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.method .pad-name {
+  color: var(--text);
+  line-height: 18px;
+  /* "Froth flotation" takes two lines, so they all do */
+  min-height: 36px;
+  display: grid;
+  place-items: center;
+}
+
+.method:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.method.active:disabled {
+  opacity: 1;
+}
+
+.method-note {
+  min-height: 3.75em;
+}
+
+.use-method {
+  white-space: normal;
+}
+
+.style-btn .pad-name {
+  color: var(--text);
+}
+
+.style-bars {
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.style-btn .pad-note-s {
+  color: var(--good);
+}
+
+.metals {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.metal {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  column-gap: 6px;
+  align-items: center;
+  text-align: left;
+}
+
+.metal .icon-1x {
+  grid-row: 1 / 3;
+}
+
+.metal-name {
+  font-size: 16px;
+  line-height: 16px;
+}
+
+.metal-vol {
+  font-size: 16px;
+  line-height: 16px;
+  color: var(--gold);
+}
+
+.metal:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cast-setup,
+.cast-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.amount-row {
+  display: grid;
+  grid-template-columns: auto 1fr 88px;
+  align-items: center;
+  gap: 10px;
+}
+
+.amount-row .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.amount {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.amount::-webkit-slider-runnable-track {
+  height: 16px;
+  border: 4px solid var(--dark);
+  background: #3a2e55;
+}
+
+.amount::-moz-range-track {
+  height: 8px;
+  border: 4px solid var(--dark);
+  background: #3a2e55;
+}
+
+.amount::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 24px;
+  height: 32px;
+  margin-top: -12px;
+  border: 4px solid var(--dark);
+  background: var(--gold);
+}
+
+.amount::-moz-range-thumb {
+  width: 16px;
+  height: 24px;
+  border: 4px solid var(--dark);
+  border-radius: 0;
+  background: var(--gold);
+}
+
+.amount:focus-visible {
+  outline: 3px dashed var(--gold);
+  outline-offset: 2px;
+}
+
+.use-line {
+  margin: 0;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.use-line .coins {
+  color: var(--gold);
+}
+
+.use-line.bad {
+  color: var(--bad);
+}
+
+.seat-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.slot-row {
+  display: flex;
+  gap: 6px;
+}
+
+.slot-row .slot-btn {
+  position: relative;
+  min-width: 52px;
+  min-height: 52px;
+  display: grid;
+  place-items: center;
+}
+
+.slot-row .slot-btn:disabled {
+  cursor: default;
+}
+
+.slot-no {
+  color: var(--muted);
+}
+
+.slot-gain {
+  position: absolute;
+  right: -6px;
+  bottom: -8px;
+  padding: 0 2px;
+  background: var(--dark);
+  font-size: 16px;
+  line-height: 16px;
+}
+
+.shape-card:disabled {
+  cursor: default;
+}
+
+.shape-card:disabled .shape-slot,
+.shape-card:disabled .shape-name {
+  opacity: 0.35;
+}
+
+.shape-card:disabled .shape-note {
+  color: var(--bad);
+}
+
+.shape-note {
+  font-family: var(--label);
+  font-size: 16px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.free-slots,
+.volume {
+  color: var(--gold);
+  font-family: var(--label);
+  padding: 0 3px;
+}
+
+.view-collection .chip {
+  padding: 0 4px;
+}
+
+.grid-head {
+  align-items: center;
+}
+
+.c-score .vol {
+  font-size: 16px;
+  white-space: nowrap;
+}
+
 /* ---------------------------------------------------------------- mobile */
 
 .mobile .topbar {
@@ -1827,8 +2315,14 @@ h2 {
   padding: 0;
 }
 
+/* seven tabs: 2.5 screen pixels per art pixel, which is still whole on a phone's screen */
+.mobile .tabbar .nav-icon {
+  width: 40px;
+  height: 40px;
+}
+
 .mobile .tabbar .badge {
-  left: 36px;
+  left: 28px;
   top: -4px;
 }
 
@@ -2152,6 +2646,8 @@ h2 {
 
 .mobile .item-name {
   font-size: 16px;
+  line-height: 18px;
+  white-space: normal;
 }
 
 .mobile .item-sub {
@@ -2173,7 +2669,7 @@ h2 {
 
 .mobile .detail {
   display: grid;
-  grid-template-columns: 112px 1fr;
+  grid-template-columns: 112px minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -2192,10 +2688,11 @@ h2 {
 
 .mobile .kv {
   font-size: 16px;
+  gap: 6px;
 }
 
 .mobile .detail-foot .coins {
-  font-size: 24px;
+  font-size: 16px;
 }
 
 .mobile .grid {
@@ -2207,6 +2704,198 @@ h2 {
 .mobile .slot-sprite {
   width: 64px;
   height: 64px;
+}
+
+.mobile .view-forge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+.mobile .rail {
+  width: 100%;
+  gap: 0;
+  justify-content: space-between;
+}
+
+.mobile .rail-step {
+  flex: 1;
+  justify-content: center;
+  min-height: 48px;
+  min-width: 0;
+  padding: 0;
+}
+
+.mobile .rail-label {
+  display: none;
+}
+
+.mobile .rail-step .badge {
+  top: -8px;
+  right: -6px;
+}
+
+.mobile .bench {
+  width: 100%;
+  gap: 4px;
+}
+
+.mobile .bench-side .prog-row {
+  grid-template-columns: 108px 1fr 76px;
+  gap: 6px;
+}
+
+.mobile .bench-side {
+  gap: 6px;
+}
+
+.mobile .bench-side .label {
+  letter-spacing: 1px;
+}
+
+.mobile .set-side .stone-sub,
+.mobile .view-forge .cast-setup .choice-note,
+.mobile .style-bars {
+  line-height: 16px;
+}
+
+.mobile .set-head {
+  flex-wrap: nowrap;
+}
+
+.mobile .set-title {
+  min-width: 0;
+}
+
+.mobile .slot-row {
+  flex: none;
+  gap: 4px;
+}
+
+.mobile .bench-side .cut-choice {
+  min-height: 56px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.mobile .style-btn .pad-name,
+.mobile .style-btn .pad-note-s {
+  line-height: 16px;
+}
+
+/* six metals in one row: the bar and its volume say it, the name is read out */
+.mobile .metals {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.mobile .metal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.mobile .metal-name {
+  display: none;
+}
+
+.mobile .metal .icon-1x {
+  margin: -6px 0 -4px;
+}
+
+.mobile .metal-vol {
+  letter-spacing: 0;
+}
+
+.mobile .metal {
+  border-width: 6px;
+  border-image-width: 6px;
+}
+
+/* the tip already says what the hint would */
+.mobile .view-forge .tip-card:not([hidden]) ~ .hint,
+.mobile .set-side:has(.gem-choice:disabled) .styles {
+  display: none;
+}
+
+/* what came out of the mould needs the room more than the crucible does */
+.mobile .cast-side:has(.cast-setup[hidden]) .metals {
+  display: none;
+}
+
+.mobile .cast-foot {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.mobile .cast-foot .btn,
+.mobile .cast-result .btn {
+  padding-left: 6px;
+  padding-right: 6px;
+  letter-spacing: 1px;
+}
+
+.mobile .detail-foot {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mobile .detail-foot .btn {
+  min-width: 0;
+  padding-left: 6px;
+  padding-right: 6px;
+  letter-spacing: 1px;
+}
+
+.mobile .view-market .chip {
+  flex: 1;
+  padding: 0 2px;
+  white-space: nowrap;
+}
+
+.mobile .bench-side .stone-name {
+  font-size: 16px;
+}
+
+.mobile .method .pad-img {
+  width: 48px;
+  height: 48px;
+}
+
+.mobile .method .pad-name {
+  line-height: 16px;
+  min-height: 32px;
+}
+
+.mobile .method-note {
+  min-height: 3.3em;
+}
+
+.mobile .use-method {
+  width: 100%;
+}
+
+.mobile .metals {
+  gap: 2px;
+}
+
+.mobile .cast-side > .label {
+  display: none;
+}
+
+.mobile .cast-setup,
+.mobile .cast-result {
+  gap: 4px;
+}
+
+.mobile .view-collection .grid-head .count {
+  display: none;
 }
 
 .mobile .hint {
@@ -2221,6 +2910,48 @@ h2 {
 .short .stage .panel {
   border-width: 12px;
   border-image-width: 12px;
+}
+
+.short .view-forge {
+  gap: 2px;
+}
+
+.short .bench-side {
+  gap: 4px;
+}
+
+.short .set-side {
+  gap: 2px;
+}
+
+.short .bench-side .stone-sub {
+  display: none;
+}
+
+/* the first job shows its tip where the queue would be */
+.short .tip-card:not([hidden]) ~ .bench-side .queue-icons,
+.short .tip-card:not([hidden]) ~ .set-side .value-line {
+  display: none;
+}
+
+.short .view-set .facet-panel {
+  border-width: 4px;
+  border-image-width: 4px;
+}
+
+.short .method-note {
+  min-height: 2.2em;
+  line-height: 1.1;
+}
+
+.short .slot-row .slot-btn {
+  min-height: 48px;
+}
+
+.short .style-bars,
+.short .view-set .tip-card strong,
+.short .tip-card:not([hidden]) ~ .bench .facet-panel {
+  display: none;
 }
 
 /* the pad pictures are tiny on a phone; name and number say enough */

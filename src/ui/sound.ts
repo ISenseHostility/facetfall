@@ -1,5 +1,7 @@
 /** Tiny synthesized sound effects (no audio files). */
-type Kind = 'pick' | 'rock' | 'gemhit' | 'green' | 'red' | 'pass' | 'done' | 'coin' | 'blocked' | 'reset' | 'extract' | 'rare' | 'okay';
+type Kind =
+  | 'pick' | 'rock' | 'gemhit' | 'green' | 'red' | 'pass' | 'done' | 'coin' | 'blocked' | 'reset' | 'extract' | 'rare' | 'okay'
+  | 'grind' | 'sift' | 'spill' | 'air' | 'pour' | 'splash' | 'clink';
 
 let ac: AudioContext | null = null;
 let enabled = true;
@@ -97,6 +99,29 @@ export function play(kind: Kind): void {
       break;
     case 'rare':
       [1047, 1319, 1568, 2093, 2637].forEach((f, i) => tone(f, 0.12, 'triangle', 0.06, undefined, 0.12 + i * 0.06));
+      break;
+    case 'grind':
+      noise(0.09, 500, 0.28, 0.8);
+      break;
+    case 'sift':
+      noise(0.07, 3800, 0.14, 0.7);
+      break;
+    case 'spill':
+      noise(0.16, 1700, 0.3, 0.6);
+      break;
+    case 'air':
+      noise(0.32, 320, 0.4, 0.5);
+      break;
+    case 'pour':
+      noise(0.7, 620, 0.35, 0.9);
+      tone(220, 0.6, 'sine', 0.06, 440);
+      break;
+    case 'splash':
+      noise(0.5, 1100, 0.3, 0.6);
+      break;
+    case 'clink':
+      tone(2093, 0.05, 'triangle', 0.08);
+      noise(0.03, 5200, 0.3, 3);
       break;
     case 'extract':
       tone(392, 0.08, 'triangle', 0.09);

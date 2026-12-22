@@ -6,20 +6,11 @@ import { assetUrl, ctx2d } from '../assets';
 import { blit, patchPixels, renderShell } from '../art';
 import { stoneIcon } from '../art';
 import { clear, h, setText } from '../dom';
+import { Hammer } from '../hammer';
 import { play } from '../sound';
 import { TipCard } from '../tip';
 import { button, label, panel, ScoreLine } from '../widgets';
 import { idTag, rareLabel, speciesName } from './names';
-
-interface Chip {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  c: string;
-}
-
-const HAMMER_ANCHOR = { x: 20, y: 15 };
 
 export class SmashView implements View {
   readonly id = 'smash' as const;
@@ -27,7 +18,7 @@ export class SmashView implements View {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private wrap: HTMLElement;
-  private hammer: HTMLImageElement;
+  private hammer = new Hammer();
   private pedestal: HTMLImageElement;
   private tip: TipCard;
   private bench: HTMLElement;
@@ -46,8 +37,6 @@ export class SmashView implements View {
   private m = 6;
   private scale = 8;
   private mobile = false;
-  private chips: { t0: number; list: Chip[] }[] = [];
-  private cracks: { t0: number; pts: [number, number][] }[] = [];
   private flashT0 = -1;
   private dirty = true;
   /** Stone that just opened: stays on the pedestal until the player moves on. */
@@ -60,14 +49,9 @@ export class SmashView implements View {
   constructor(private app: App) {
     this.canvas = h('canvas', { class: 'stone-canvas', 'aria-label': 'Sealed stone: tap rock to break it' });
     this.ctx = ctx2d(this.canvas);
-    this.hammer = h('img', { class: 'hammer', src: assetUrl('hammer'), alt: '', hidden: true });
-    this.hammer.addEventListener('animationend', () => {
-      this.hammer.hidden = true;
-      this.hammer.classList.remove('swing');
-    });
     this.pedestal = h('img', { class: 'pedestal', src: assetUrl('pedestal'), alt: '' });
     this.tip = new TipCard(app, 'smash', 'Break the shell', 'Tap rock to knock off a piece. Hitting the gem costs 5 points.');
-    this.wrap = h('div', { class: 'stone-wrap' }, this.canvas, this.hammer);
+    this.wrap = h('div', { class: 'stone-wrap' }, this.canvas, this.hammer.el);
     this.rockRow.append(label('Rock left'), this.pips, this.rockText);
     this.rockPanel = panel('rock-panel', this.rockRow);
     this.bench = h('div', { class: 'smash-bench' }, this.wrap, this.pedestal, this.rockPanel);
@@ -106,9 +90,7 @@ export class SmashView implements View {
 
   unmount(): void {
     this.revealed = null;
-    this.chips = [];
-    this.cracks = [];
-    this.hammer.hidden = true;
+    this.hammer.clear();
   }
 
   layout(l: Layout): void {
@@ -148,9 +130,7 @@ export class SmashView implements View {
     this.pedestal.style.width = `${60 * ps}px`;
     this.pedestal.style.height = `${24 * ps}px`;
     this.pedestal.style.marginTop = `${-(this.m + 3) * this.scale}px`;
-    this.hammer.style.width = `${32 * ps}px`;
-    this.hammer.style.height = `${32 * ps}px`;
-    this.el.style.setProperty('--tool-scale', String(ps));
+    this.hammer.layout(ps);
   }
 
   private onPress(e: PointerEvent): void {
@@ -167,11 +147,12 @@ export class SmashView implements View {
     const r = this.app.game.strike(stone.id, x, y);
     if (!r.ok || r.target.kind === 'empty') return;
     this.app.tips.mark('smash');
-    this.swingHammer(e);
+    this.hammer.swing(e, this.wrap);
     const now = performance.now();
     if (r.target.kind === 'rock') {
       play('rock');
-      this.burst(stone, r.target.patch, x, y, now);
+      if (!this.app.reducedMotion) this.hammer.scatter(patchPixels(stone, r.target.patch), now);
+      this.hammer.crack(x, y, now);
       const rare = rareLabel(stone.species);
       if (wasSealed && rare) {
         this.app.pop(`${rare}! It's ${speciesName(stone.species)}!`, e.clientX, e.clientY - 30, 'rare');
@@ -196,50 +177,6 @@ export class SmashView implements View {
       }
     }
     this.dirty = true;
-  }
-
-  private swingHammer(e: PointerEvent): void {
-    const r = this.wrap.getBoundingClientRect();
-    const ps = Number(this.el.style.getPropertyValue('--tool-scale')) || 4;
-    this.hammer.style.left = `${Math.round(e.clientX - r.left - HAMMER_ANCHOR.x * ps)}px`;
-    this.hammer.style.top = `${Math.round(e.clientY - r.top - HAMMER_ANCHOR.y * ps)}px`;
-    this.hammer.hidden = false;
-    this.hammer.classList.remove('swing');
-    void this.hammer.offsetWidth;
-    this.hammer.classList.add('swing');
-  }
-
-  private burst(stone: Stone, patch: number, x: number, y: number, now: number): void {
-    const pix = patchPixels(stone, patch);
-    let sx = 0;
-    for (const p of pix) sx += p.x;
-    const cx = sx / pix.length;
-    if (!this.app.reducedMotion) {
-      const list: Chip[] = [];
-      for (let k = 0; k < Math.min(14, pix.length); k++) {
-        const p = pix[Math.floor((k / 14) * pix.length)]!;
-        const ax = p.x - 15.5 + (p.x - cx) * 0.6;
-        const ay = p.y - 16.5 - 6;
-        const len = Math.hypot(ax, ay) || 1;
-        const sp = 14 + Math.random() * 18;
-        list.push({ x: p.x + this.m, y: p.y + this.m, vx: (ax / len) * sp, vy: (ay / len) * sp - 10, c: `rgb(${p.c.join(',')})` });
-      }
-      this.chips.push({ t0: now, list });
-    }
-    // jagged cracks running from the impact into the surrounding rock
-    const pts: [number, number][] = [];
-    for (let k = 0; k < 5; k++) {
-      let a = (k / 5) * Math.PI * 2 + Math.random();
-      let px = x + 0.5;
-      let py = y + 0.5;
-      for (let j = 0; j < 6; j++) {
-        a += (Math.random() - 0.5) * 1.1;
-        px += Math.cos(a);
-        py += Math.sin(a);
-        pts.push([Math.floor(px), Math.floor(py)]);
-      }
-    }
-    this.cracks.push({ t0: now, pts });
   }
 
   render(): void {
@@ -325,37 +262,19 @@ export class SmashView implements View {
   frame(now: number): void {
     const stone = this.current();
     if (!stone) return;
-    const animating = this.chips.length > 0 || this.cracks.length > 0 || (this.flashT0 > 0 && now - this.flashT0 < 320);
+    const animating = this.hammer.busy || (this.flashT0 > 0 && now - this.flashT0 < 320);
     if (!animating && !this.dirty) return;
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     const flash = this.flashT0 > 0 ? Math.max(0, 1 - (now - this.flashT0) / 320) : 0;
     const { data } = renderShell(stone, undefined, flash);
     blit(ctx, data, this.m, this.m);
-    // cracks only show on rock that is still standing
     const layout = buildShell(stone.seed, stone.shell.variant);
     const removed = new Set(stone.shell.removed);
-    this.cracks = this.cracks.filter((c) => now - c.t0 < 380);
-    for (const c of this.cracks) {
-      ctx.globalAlpha = Math.max(0, 1 - (now - c.t0) / 380);
-      ctx.fillStyle = '#07050c';
-      for (const [x, y] of c.pts) {
-        if (x < 0 || y < 0 || x >= 32 || y >= 32) continue;
-        const p = layout.patch[y * 32 + x]!;
-        if (p >= 0 && !removed.has(p)) ctx.fillRect(x + this.m, y + this.m, 1, 1);
-      }
-    }
-    ctx.globalAlpha = 1;
-    this.chips = this.chips.filter((b) => now - b.t0 < 700);
-    for (const b of this.chips) {
-      const t = (now - b.t0) / 1000;
-      ctx.globalAlpha = Math.max(0, 1 - (now - b.t0) / 700);
-      for (const c of b.list) {
-        ctx.fillStyle = c.c;
-        ctx.fillRect(Math.round(c.x + c.vx * t), Math.round(c.y + c.vy * t + 60 * t * t), 1, 1);
-      }
-    }
-    ctx.globalAlpha = 1;
+    this.hammer.draw(ctx, now, this.m, (x, y) => {
+      const p = layout.patch[y * 32 + x]!;
+      return p >= 0 && !removed.has(p);
+    });
     if (flash <= 0) this.flashT0 = -1;
     this.dirty = false;
   }

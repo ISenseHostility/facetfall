@@ -4,11 +4,13 @@ import { HoldController } from '../../core/hold';
 import { SHAPES, type FacetResult, type Shape, type Stone } from '../../core/types';
 import { GEM_CENTER } from '../../generated/masks';
 import { artScale, artStep, type App, type Layout, type View } from '../app';
-import { assetUrl, ctx2d, img } from '../assets';
+import { assetUrl, ctx2d } from '../assets';
 import { blit, renderPolish, renderWorkpiece, shapePreview } from '../art';
 import { CutDialog } from '../cutDialog';
 import { clear, h, setText } from '../dom';
+import { HoldSurface } from '../holdSurface';
 import { play } from '../sound';
+import { TimingBar } from '../timingBar';
 import { TipCard } from '../tip';
 import { button, panel, ScoreLine } from '../widgets';
 import { facetSummary, idTag, speciesName } from './names';
@@ -26,12 +28,8 @@ export class CutView implements View {
   private wctx: CanvasRenderingContext2D;
   private workWrap: HTMLElement;
   private guide: HTMLElement;
-  private bar: HTMLCanvasElement;
-  private bctx: CanvasRenderingContext2D;
-  private holdBtn: HTMLButtonElement;
-  /** Never the touch target itself, and the button's node is never swapped mid-press. */
-  private holdLabel = h('span', { class: 'hold-label' }, 'Hold to cut');
-  private surface: HTMLElement;
+  private bar = new TimingBar();
+  private surface: HoldSurface;
   private facetText = h('span', { class: 'facet-text' });
   private facetPips = h('div', { class: 'facet-pips' });
   private shapeText = h('span', { class: 'shape-text' });
@@ -61,7 +59,6 @@ export class CutView implements View {
   private oy = 0;
   private wScale = 10;
   private mobile = false;
-  private cellW = 5;
   private dirty = true;
   private lastKey = '';
 
@@ -76,10 +73,11 @@ export class CutView implements View {
       'The marker sweeps while you hold. Let go on green.',
     );
     this.workWrap = h('div', { class: 'work-wrap' }, this.work, this.guide);
-    this.bar = h('canvas', { class: 'cut-bar' });
-    this.bctx = ctx2d(this.bar);
-    this.holdBtn = h('button', { class: 'btn btn-gold hold-btn', type: 'button' }, this.holdLabel);
-    this.surface = h('div', { class: 'hold-surface' }, this.bar, this.holdBtn);
+    this.surface = new HoldSurface(
+      'Hold to cut',
+      { down: (id, t) => this.start(id, t), up: (id, t) => this.onUp(id, t), cancel: (id) => this.onCancel(id) },
+      this.bar.el,
+    );
     const facetPanel = panel('facet-panel', h('div', { class: 'facet-row' }, this.facetText, this.facetPips), this.shapeText);
     this.bench = h(
       'div',
@@ -87,7 +85,7 @@ export class CutView implements View {
       facetPanel,
       this.picker,
       this.workWrap,
-      this.surface,
+      this.surface.el,
       panel('cut-info', this.scoreLine.el, this.lastText),
     );
     this.picker.addEventListener('click', () => this.openPicker());
@@ -105,36 +103,7 @@ export class CutView implements View {
   }
 
   mount(signal: AbortSignal): void {
-    const s = this.surface;
-    s.addEventListener('pointerdown', (e) => this.onDown(e), { signal });
-    // The release counts wherever it lands, so it is heard on the window. Relying on
-    // pointer capture here broke holds that started on the button on some phones.
-    window.addEventListener('pointerup', (e) => this.onUp(e.pointerId, e.timeStamp), { signal, capture: true });
-    window.addEventListener('pointercancel', (e) => this.onCancel(e.pointerId), { signal, capture: true });
-    // Without this a phone treats the hold as its own long press (text selection,
-    // callout, vibration) and takes the finger away from the button.
-    s.addEventListener('touchstart', (e) => e.cancelable && e.preventDefault(), { signal, passive: false });
-    s.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
-    this.holdBtn.addEventListener(
-      'keydown',
-      (e) => {
-        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
-          e.preventDefault();
-          this.start(-1, performance.now());
-        }
-      },
-      { signal },
-    );
-    this.holdBtn.addEventListener(
-      'keyup',
-      (e) => {
-        if (e.key === ' ' || e.key === 'Enter') {
-          e.preventDefault();
-          this.onUp(-1, performance.now());
-        }
-      },
-      { signal },
-    );
+    this.surface.mount(signal);
     this.tip.mount();
     this.resetBench();
   }
@@ -142,7 +111,7 @@ export class CutView implements View {
   /** Nothing held, nothing animating: ready for whichever stone is up. */
   private resetBench(): void {
     this.hold.reset();
-    this.holdBtn.classList.remove('held');
+    this.surface.held(false);
     this.anim = null;
     this.lastFacet = null;
     this.flashT0 = -1;
@@ -160,7 +129,7 @@ export class CutView implements View {
 
   interrupt(): void {
     if (!this.hold.cancel()) return;
-    this.holdBtn.classList.remove('held');
+    this.surface.held(false);
     this.render();
     this.app.toast('Cut cancelled. Nothing was cut.', 'info');
   }
@@ -179,14 +148,7 @@ export class CutView implements View {
     const availW = l.stageW - (l.mobile ? 8 : 80);
     const availH = l.stageH - (l.mobile ? 330 : 330);
     this.applyScale(Math.max(3, Math.min(14, artScale(Math.min(availW / this.wW, availH / this.wH), l.mobile))));
-    this.cellW = l.mobile || l.stageW < 760 ? 3 : 5;
-    const steps = BALANCE.cut.steps;
-    this.bar.width = steps * this.cellW + 4;
-    this.bar.height = 18;
-    this.bctx = ctx2d(this.bar);
-    const bs = Math.max(2, Math.min(4, Math.floor((l.stageW - 12) / this.bar.width)));
-    this.bar.style.width = `${this.bar.width * bs}px`;
-    this.bar.style.height = `${this.bar.height * bs}px`;
+    this.bar.layout(BALANCE.cut.steps, l.mobile || l.stageW < 760 ? 3 : 5, l.stageW - 12);
     this.dirty = true;
     this.placeGuide();
   }
@@ -232,21 +194,6 @@ export class CutView implements View {
     return !!s && !!s.cut.shape && (s.stage === 'rough' || s.stage === 'cutting');
   }
 
-  private onDown(e: PointerEvent): void {
-    if (!e.isTrusted) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (this.start(e.pointerId, e.timeStamp > 0 ? e.timeStamp : performance.now())) {
-      e.preventDefault();
-      // a finger always reports back to the page; a mouse let go outside the window needs capture
-      if (e.pointerType !== 'mouse') return;
-      try {
-        this.surface.setPointerCapture(e.pointerId);
-      } catch {
-        /* pointer already gone */
-      }
-    }
-  }
-
   private start(pointerId: number, t: number): boolean {
     const s = this.stone();
     if (!s || !this.canCut(s)) {
@@ -260,16 +207,15 @@ export class CutView implements View {
     if (!this.hold.down(pointerId, t)) return false;
     this.stoneId = s.id;
     this.app.tips.mark('cut');
-    this.holdBtn.classList.add('held');
-    setText(this.holdLabel, 'Release on green');
+    this.surface.held(true);
+    this.surface.text('Release on green');
     return true;
   }
 
-  private onUp(pointerId: number, ts: number): void {
-    const t = ts > 0 ? ts : performance.now();
+  private onUp(pointerId: number, t: number): void {
     const step = this.hold.up(pointerId, t);
     if (step === null) return;
-    this.holdBtn.classList.remove('held');
+    this.surface.held(false);
     const s = this.app.game.stone(this.stoneId);
     if (!s) {
       this.hold.reset();
@@ -312,7 +258,7 @@ export class CutView implements View {
   private onCancel(pointerId: number): void {
     if (this.hold.phase === 'holding' && this.hold.activePointer === pointerId) {
       this.hold.cancel();
-      this.holdBtn.classList.remove('held');
+      this.surface.held(false);
       this.render();
     }
   }
@@ -400,7 +346,7 @@ export class CutView implements View {
       );
       // completion panel
       this.done.hidden = !finished;
-      this.surface.hidden = finished;
+      this.surface.el.hidden = finished;
       clear(this.done);
       if (finished) {
         const more = g.queue('cut').length;
@@ -417,8 +363,8 @@ export class CutView implements View {
       }
     }
     const busy = this.hold.phase !== 'idle' || !!this.anim;
-    this.holdBtn.disabled = !shape || finished;
-    if (!busy) setText(this.holdLabel, shape ? 'Hold to cut' : 'Choose a cut first');
+    this.surface.btn.disabled = !shape || finished;
+    if (!busy) this.surface.text(shape ? 'Hold to cut' : 'Choose a cut first');
     this.tip.update(!!shape && !finished);
     setText(
       this.hint,
@@ -503,37 +449,8 @@ export class CutView implements View {
   }
 
   private drawBar(s: Stone, now: number): void {
-    const ctx = this.bctx;
-    const steps = BALANCE.cut.steps;
-    ctx.clearRect(0, 0, this.bar.width, this.bar.height);
     const zone = this.anim && this.resultZone ? this.resultZone : s.cut.shape && s.stage !== 'cut' ? this.app.game.zoneFor(s) : null;
-    const tiles: Record<FacetGrade, HTMLImageElement> = {
-      rough: img('ui_seg_red'),
-      okay: img('ui_seg_orange'),
-      perfect: img('ui_seg_green'),
-    };
-    const cw = this.cellW;
-    for (let k = 0; k < steps; k++) {
-      const grade = zone ? stepGrade(k, zone) : 'rough';
-      const tile = tiles[grade];
-      const x = 2 + k * cw;
-      ctx.drawImage(tile, 0, 0, cw - 1, 10, x, 4, cw - 1, 10);
-      ctx.drawImage(tile, 7, 0, 1, 10, x + cw - 1, 4, 1, 10);
-      // a cue that does not rely on colour: solid underline under green, dotted under orange
-      if (grade === 'perfect') {
-        ctx.fillStyle = '#c6ffcc';
-        ctx.fillRect(x, 15, cw, 2);
-      } else if (grade === 'okay') {
-        ctx.fillStyle = '#ffd29a';
-        for (let px = x; px < x + cw; px++) if (px % 2 === 0) ctx.fillRect(px, 15, 1, 2);
-      }
-    }
-    let step: number | null = this.hold.stepNow(now);
-    if (step === null && this.anim && this.lastFacet) step = this.lastFacet.step;
-    if (step === null) step = 0;
-    const mx = 2 + step * cw + Math.floor(cw / 2) - 2;
-    if (!zone) ctx.globalAlpha = 0.5;
-    ctx.drawImage(img('ui_marker'), mx, 0);
-    ctx.globalAlpha = 1;
+    const step = this.hold.stepNow(now) ?? (this.anim && this.lastFacet ? this.lastFacet.step : 0);
+    this.bar.draw((k) => (zone ? stepGrade(k, zone) : 'rough'), step, !!zone);
   }
 }

@@ -15,24 +15,24 @@ const LIGHT = (() => {
   return { x: -0.55 / l, y: -0.65 / l };
 })();
 const HAZE: RGB = [150, 146, 168];
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
-function put(out: ImageData, i: number, c: RGB, a = 255): void {
+export function put(out: ImageData, i: number, c: RGB, a = 255): void {
   out.data[i * 4] = c[0];
   out.data[i * 4 + 1] = c[1];
   out.data[i * 4 + 2] = c[2];
   out.data[i * 4 + 3] = a;
 }
 
-function get(src: ImageData, i: number): RGB {
+export function get(src: ImageData, i: number): RGB {
   return [src.data[i * 4]!, src.data[i * 4 + 1]!, src.data[i * 4 + 2]!];
 }
 
-function mix(a: RGB, b: RGB, t: number): RGB {
+export function mix(a: RGB, b: RGB, t: number): RGB {
   return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)];
 }
 
-function scale(c: RGB, k: number): RGB {
+export function scale(c: RGB, k: number): RGB {
   return [Math.round(c[0] * k), Math.round(c[1] * k), Math.round(c[2] * k)];
 }
 
@@ -106,11 +106,13 @@ export function renderShell(stone: Stone, removedOverride?: ReadonlySet<number>,
   return { data: out, rock };
 }
 
+export type Px = { x: number; y: number; c: RGB };
+
 /** Colours of a patch's rock pixels and their positions, for flying chips. */
-export function patchPixels(stone: Stone, patch: number): { x: number; y: number; c: RGB }[] {
+export function patchPixels(stone: Stone, patch: number): Px[] {
   const layout = buildShell(stone.seed, stone.shell.variant);
   const shell = pixels(`shell_${stone.shell.variant}`);
-  const out: { x: number; y: number; c: RGB }[] = [];
+  const out: Px[] = [];
   for (let i = 0; i < layout.patch.length; i++)
     if (layout.patch[i] === patch) out.push({ x: i % layout.w, y: Math.floor(i / layout.w), c: get(shell, i) });
   return out;
