@@ -290,7 +290,7 @@ npm run build && npm run e2e   # browser play-through
   cover nothing, the hold button is in view and the cut grid fits without scrolling.
 - **Forge:** raw ore from the market to a sold ring with a gem in it, on a desktop and on a phone, then a
   wrong method, a bad flush setting and an ingot sale. Every bench is also checked on the four phone sizes.
-- **Reduced motion:** a short extra run.
+- **Motion:** the signs, icons and menu drop, hop and swing, and do none of it under reduced motion.
 - **Inputs are real** pointer and touch events. The page's `window.facetfall` handle is used only to
   read state and to choose where to aim.
 - **Also checked:** layout (no control outside the stage), no item ID anywhere on screen, the signs, a pour

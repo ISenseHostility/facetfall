@@ -2383,6 +2383,225 @@ h2 {
   white-space: nowrap;
 }
 
+/* ---------------------------------------------------------------- motion */
+
+/*
+ * Things turn up the way the sign does: in steps, with some weight, and over in less than
+ * half a second. `translate`, `rotate` and `scale` add to the transform a thing already has.
+ *
+ * What is inside a view comes from above and never dips below its place: App.fit measures
+ * the view at that very moment, and anything lower down would count as overflow.
+ */
+
+/* out from behind the edge above it; the clip stays put while the thing moves */
+@keyframes let-down {
+  0% {
+    translate: 0 -100%;
+    clip-path: inset(100% -8px -8px);
+  }
+  50% {
+    translate: 0 6px;
+    clip-path: inset(-6px -8px -8px);
+  }
+  75% {
+    translate: 0 -3px;
+    clip-path: inset(3px -8px -8px);
+  }
+  100% {
+    translate: 0 0;
+    clip-path: inset(0 -8px -8px);
+  }
+}
+
+/* a whole board, from above the screen */
+@keyframes lower {
+  0% {
+    translate: 0 -100vh;
+  }
+  55% {
+    translate: 0 8px;
+    rotate: 0.4deg;
+  }
+  78% {
+    translate: 0 -4px;
+    rotate: -0.25deg;
+  }
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+}
+
+/* put down: it lands and bounces once */
+@keyframes set-down {
+  0% {
+    translate: 0 calc(-1 * var(--fall, 24px));
+    opacity: 0;
+  }
+  55% {
+    translate: 0 0;
+    opacity: 1;
+  }
+  75% {
+    translate: 0 calc(var(--fall, 24px) / -6);
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+
+/* a mark that is stamped on */
+@keyframes stamp {
+  0% {
+    scale: var(--from, 2);
+    opacity: 0;
+  }
+  60% {
+    scale: 0.9;
+    opacity: 1;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes hop {
+  40% {
+    translate: 0 -6px;
+  }
+  70% {
+    translate: 0 0;
+  }
+  85% {
+    translate: 0 -2px;
+  }
+}
+
+/* the sign after a knock */
+@keyframes sway {
+  20% {
+    rotate: var(--knock);
+  }
+  50% {
+    rotate: calc(var(--knock) * -0.7);
+  }
+  80% {
+    rotate: calc(var(--knock) * 0.3);
+  }
+}
+
+/* a short board has to turn further for its ends to move as much */
+.sign {
+  --knock: 1.2deg;
+}
+
+.desktop .sign-forge {
+  --knock: 0.5deg;
+}
+
+@keyframes slide-in {
+  0% {
+    translate: calc(100% + 20px) 0;
+  }
+  60% {
+    translate: -8px 0;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes darken {
+  0% {
+    opacity: 0;
+  }
+}
+
+.app:not(.reduced) .menu,
+.mobile:not(.reduced) .tip-card {
+  animation: let-down 0.36s steps(6);
+}
+
+.app:not(.reduced) .cut-dialog[open] {
+  animation: lower 0.4s steps(8);
+}
+
+.app:not(.reduced) .cut-dialog[open]::backdrop {
+  animation: darken 0.2s steps(4);
+}
+
+.app:not(.reduced) .empty-state,
+.app:not(.reduced) .reward,
+.app:not(.reduced) .done-panel,
+.app:not(.reduced) .finish-panel,
+.app:not(.reduced) .cast-result,
+.desktop:not(.reduced) .tip-card,
+.app:not(.reduced) .detail:not(.sold) .detail-sprite,
+.app:not(.reduced) .land {
+  animation: set-down 0.34s steps(6);
+}
+
+/* these stand among other things, so they come from less high */
+.finish-panel,
+.cast-result {
+  --fall: 12px;
+}
+
+/* a stone or a gem on its bench */
+.stone-canvas.land,
+.crush-canvas.land,
+.polish-canvas.land {
+  --fall: 48px;
+}
+
+/* what it is worth comes after what it is */
+.app:not(.reduced) .reward .grade,
+.app:not(.reduced) .finish-title .grade {
+  animation: stamp 0.26s steps(4) 0.3s backwards;
+}
+
+.app:not(.reduced) .rare-tag,
+.app:not(.reduced) .pip.stamp,
+.app:not(.reduced) .detail.sold .detail-title,
+.app:not(.reduced) .row.fresh .btn {
+  animation: stamp 0.26s steps(4);
+}
+
+/* wide ones grow less, and only into the free side */
+.detail.sold .detail-title {
+  --from: 1.4;
+  align-self: flex-start;
+  transform-origin: 0 50%;
+}
+
+.row.fresh .btn {
+  --from: 1.2;
+  transform-origin: 100% 50%;
+}
+
+.app:not(.reduced) .tab.active .nav-icon,
+.app:not(.reduced) .sign.sway .sign-step.active .sign-icon,
+.app:not(.reduced) .badge.hop,
+.app:not(.reduced) .wallet.bump .coin-icon,
+.app:not(.reduced) .extract:not(:disabled) {
+  animation: hop 0.32s steps(4);
+}
+
+/* `hang` stays in the list: taken out and put back it would start all over */
+.app:not(.reduced) .sign.sway {
+  animation:
+    hang 0.6s steps(10),
+    sway 0.5s steps(8);
+}
+
+.app:not(.reduced) .toast {
+  animation: slide-in 0.32s steps(6);
+}
+
+.mobile:not(.reduced) .toast {
+  animation-name: let-down;
+}
+
 /* ---------------------------------------------------------------- mobile */
 
 .mobile .topbar {

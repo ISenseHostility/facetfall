@@ -166,14 +166,21 @@ async function signCheck(page, shop, view) {
   check(r.chains === 2 && r.hangs > 0 && r.inside && r.clear >= -1 && !r.small, `the sign hangs from the ceiling on two chains (${JSON.stringify({ ...r, steps: undefined })})`);
 }
 
+/** What just turned up has landed: from here on it is where it is measured. */
+async function atRest(page) {
+  await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running' && a.effect.getTiming().iterations !== Infinity && !a.effect.target.matches('.pop, .hammer')));
+}
+
 async function tapLocator(page, input, locator) {
   await locator.scrollIntoViewIfNeeded();
+  await atRest(page);
   const box = await locator.boundingBox();
   if (!box) throw new Error('element not visible');
   await input.tap(box.x + box.width / 2, box.y + box.height / 2);
 }
 
 async function shot(page, name) {
+  await atRest(page);
   await page.screenshot({ path: path.join(OUT, `${name}.png`) });
   await layoutCheck(page, name);
 }
@@ -287,6 +294,7 @@ async function mine(page, input, { taps, mobile, label }) {
 // ------------------------------------------------------------------ smash
 
 async function smashGeom(page) {
+  await atRest(page);
   const r = await page.locator('.stone-canvas').boundingBox();
   const n = await page.evaluate(() => document.querySelector('.stone-canvas').width);
   const s = r.width / n;
@@ -472,6 +480,7 @@ async function smash(page, input, id, { mobile, label, gemHits, retapSame }) {
 
 /** Phone: the first-time tip is showing, and covers neither the art nor any control. */
 async function tipCheck(page, what, art) {
+  await atRest(page);
   const r = await page.evaluate((art) => {
     const tip = document.querySelector('.tip-card:not([hidden])');
     if (!tip) return null;
@@ -536,6 +545,7 @@ async function layoutCheck(page, what) {
 
 /** The open cut dialog: on screen as a whole, every card visible without scrolling, nothing overlapping. */
 async function dialogCheck(page, what) {
+  await atRest(page);
   const r = await page.evaluate(() => {
     const d = document.querySelector('.cut-dialog').getBoundingClientRect();
     const g = document.querySelector('.cut-grid');
@@ -553,7 +563,7 @@ async function dialogCheck(page, what) {
 async function pickCut(page, input, id, shape, onOpen) {
   await tapLocator(page, input, page.locator('.cut-choice'));
   await page.waitForSelector('.cut-dialog[open]');
-  await sleep(120);
+  await atRest(page);
   if (onOpen) await onOpen();
   const card = page.locator(`.shape-card[data-shape="${shape}"]`);
   const [, label, n] = /^(.*), (\d+) facets/.exec(await card.getAttribute('aria-label'));
@@ -736,6 +746,7 @@ async function cut(page, input, id, { label, shape, plan, mobile }) {
 // ------------------------------------------------------------------ polish
 
 async function polishGeom(page, id) {
+  await atRest(page);
   const r = await page.locator('.polish-canvas').boundingBox();
   const s = r.width / 32;
   const mask = await page.evaluate((id) => window.facetfall.probe.finishedMask(id), id);
@@ -1111,8 +1122,40 @@ async function desktopRun(browser) {
   await ctx.close();
 }
 
+/** The names of the animations that start while the workshop is walked through: tab, sign, menu. */
+async function motionOf(browser, reducedMotion) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, reducedMotion });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    window.started = [];
+    document.addEventListener('animationstart', (e) => window.started.push(e.animationName), true);
+  });
+  await page.goto(`${BASE}?reset#mine`);
+  await page.waitForFunction(() => !!window.facetfall);
+  const during = async (act) => {
+    await page.evaluate(() => (window.started = []));
+    await act();
+    await sleep(700);
+    return page.evaluate(() => [...new Set(window.started)].sort());
+  };
+  const seen = {
+    tab: await during(() => page.locator('.tabs .tab[data-view="lapidary"]').click()),
+    bench: await during(() => page.locator('.sign-step[data-step="cut"]').click()),
+    menu: await during(() => page.locator('.topbar .menu-btn').click()),
+  };
+  await ctx.close();
+  return seen;
+}
+
 async function reducedMotionRun(browser) {
   section = 'reduced motion';
+  const [full, less] = await Promise.all([motionOf(browser, 'no-preference'), motionOf(browser, 'reduce')]);
+  check(full.tab.includes('hang') && full.tab.includes('hop'), `a tab drops its sign in and hops (${full.tab})`);
+  check(full.bench.includes('sway') && !full.bench.includes('hang'), `picking a bench swings the sign, and does not hang it again (${full.bench})`);
+  check(full.menu.includes('let-down'), `the menu drops down (${full.menu})`);
+  const moves = ['hang', 'sway', 'hop', 'let-down', 'lower', 'set-down', 'stamp', 'slide-in'];
+  const still = Object.values(less).flat().filter((n) => moves.includes(n));
+  check(!still.length, `nothing drops, hops or swings under reduced motion (${still})`);
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: DSF, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
   const errors = [];
@@ -1304,6 +1347,7 @@ async function phonesRun(browser) {
       const results = [];
       const note = async (what, art) => {
         await sleep(200);
+        await atRest(page);
         await page.screenshot({ path: path.join(OUT, `phone-${name}-${what}.png`) });
         const wide = await page.evaluate(() => document.querySelector('.app').scrollWidth - innerWidth);
         results.push(() => check(wide <= 0, `${name} ${what}: nothing sticks out sideways (${wide}px)`));
@@ -1328,9 +1372,8 @@ async function phonesRun(browser) {
       }, id);
       await note('cut-pick');
       await page.locator('.cut-choice').tap();
-      await sleep(150);
-      await page.screenshot({ path: path.join(OUT, `phone-${name}-cut-dialog.png`) });
       await dialogCheck(page, name);
+      await page.screenshot({ path: path.join(OUT, `phone-${name}-cut-dialog.png`) });
       await page.locator('.shape-card[data-shape="round"]').tap();
       await note('cut', '.work-canvas');
       const hb = await page.locator('.hold-btn').boundingBox();
@@ -1427,6 +1470,7 @@ async function crushOre(page, input, id, { label, mobile }) {
   }, id);
   const targets = patchTargets(patches.map((p) => (p < 0 ? { kind: 'empty' } : { kind: 'rock', patch: p })));
   const geom = async () => {
+    await atRest(page);
     const r = await page.locator('.crush-canvas').boundingBox();
     const n = await page.evaluate(() => document.querySelector('.crush-canvas').width);
     return (x, y) => ({ x: r.x + ((x + (n - 32) / 2 + 0.5) * r.width) / n, y: r.y + ((y + (n - 32) / 2 + 0.5) * r.height) / n });

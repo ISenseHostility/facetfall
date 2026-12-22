@@ -6,7 +6,7 @@ import type { Stone } from '../../core/types';
 import { artScale, artStep, type App, type Layout, type View } from '../app';
 import { assetUrl, ctx2d } from '../assets';
 import { blit, renderPolish, stoneIcon } from '../art';
-import { clear, fmt, h, setText } from '../dom';
+import { clear, fmt, h, replay, setText } from '../dom';
 import { play } from '../sound';
 import { TipCard } from '../tip';
 import { Bar, button, coin, gradeClass, label, panel, ScoreLine } from '../widgets';
@@ -47,6 +47,8 @@ export class PolishView implements View {
   private pointer: number | null = null;
   private trail: { x: number; y: number; t: number }[] = [];
   private scale = 10;
+  /** The gem on the felt: another one is put down with a little thud. */
+  private onFelt: string | null = null;
   private lastKey = '';
   private dirty = true;
   private lastNag = 0;
@@ -104,6 +106,7 @@ export class PolishView implements View {
     this.pointer = null;
     this.trail = [];
     this.tip.mount();
+    this.onFelt = null;
     this.dirty = true;
     this.decided = false;
   }
@@ -312,6 +315,10 @@ export class PolishView implements View {
       this.tip.update(false);
       setText(this.hint, 'Nothing on the felt.');
       return;
+    }
+    if (s.id !== this.onFelt) {
+      this.onFelt = s.id;
+      replay(this.canvas, 'land');
     }
     const p = s.polish;
     const q = g.quote(s);

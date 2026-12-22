@@ -1,5 +1,6 @@
 import { assetUrl } from './assets';
-import { h, setText } from './dom';
+import { h, replay } from './dom';
+import { setBadge } from './widgets';
 import { BENCHES, NAV, WORKSHOPS, type BenchId, type WorkshopId } from './workshops';
 
 /** A workshop's benches in working order, on a board that hangs from the ceiling. */
@@ -35,10 +36,12 @@ export class Sign {
     }
   }
 
+  /** The board was tapped: it swings a little on its chains. */
+  sway(): void {
+    replay(this.el, 'sway');
+  }
+
   update(waiting: Record<BenchId, number>): void {
-    for (const [id, { badge }] of this.steps) {
-      badge.hidden = waiting[id] === 0;
-      setText(badge, String(waiting[id]));
-    }
+    for (const [id, { badge }] of this.steps) setBadge(badge, waiting[id]);
   }
 }

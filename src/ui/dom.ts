@@ -37,6 +37,17 @@ export function setText(el: Element, text: string): void {
   if (el.textContent !== text) el.textContent = text;
 }
 
+/** Play the one-shot CSS animation of class `cls` from its start. The class goes when it is over. */
+export function replay(el: HTMLElement, cls: string): void {
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  // animations of what is inside bubble up to here too
+  el.onanimationend = (e) => {
+    if (e.target === el) el.classList.remove(cls);
+  };
+}
+
 export function fmt(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }

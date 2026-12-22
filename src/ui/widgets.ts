@@ -1,7 +1,7 @@
 import type { Grade } from '../core/balance';
 import { gradeOf } from '../core/score';
 import { assetUrl } from './assets';
-import { fmt, h, setText } from './dom';
+import { fmt, h, replay, setText } from './dom';
 
 export function gradeClass(g: Grade | string): string {
   return `grade grade-${String(g).toLowerCase()}`;
@@ -28,6 +28,14 @@ export function button(
 
 export function panel(cls: string, ...children: (Node | string | null)[]): HTMLDivElement {
   return h('div', { class: `panel ${cls}` }, ...children);
+}
+
+/** The number on a tab or a bench. It hops when there is more to do than before. */
+export function setBadge(el: HTMLElement, n: number): void {
+  const more = el.textContent !== '' && n > Number(el.textContent);
+  el.hidden = n === 0;
+  setText(el, String(n));
+  if (more) replay(el, 'hop');
 }
 
 export class Bar {

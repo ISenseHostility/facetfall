@@ -1,9 +1,9 @@
 import type { Game } from '../core/game';
 import { assetUrl, installCssImages } from './assets';
-import { clear, fmt, h, prefersReducedMotion, setText } from './dom';
+import { clear, fmt, h, prefersReducedMotion, replay, setText } from './dom';
 import { Sign } from './sign';
 import { play, setSoundEnabled, unlockAudio } from './sound';
-import { button, coin } from './widgets';
+import { button, coin, setBadge } from './widgets';
 import { benchCounts, benchToOpen, isWorkshop, NAV, sceneOf, workshopOf, WORKSHOPS, type BenchId, type NavId, type ViewId, type WorkshopId } from './workshops';
 
 export interface Layout {
@@ -200,7 +200,8 @@ export class App {
     if (shop && sign) {
       this.lastBench[shop] = id as BenchId;
       sign.select(id as BenchId);
-      if (!sign.el.isConnected) this.stage.appendChild(sign.el);
+      if (sign.el.isConnected) sign.sway();
+      else this.stage.appendChild(sign.el);
     }
     this.stage.appendChild(view.el);
     this.relayout();
@@ -265,11 +266,7 @@ export class App {
       const up = this.shownCoins >= 0 && g.state.coins > this.shownCoins;
       this.shownCoins = g.state.coins;
       setText(this.coinsEl.querySelector('.num')!, fmt(g.state.coins));
-      if (up) {
-        this.coinsEl.classList.remove('bump');
-        void this.coinsEl.offsetWidth;
-        this.coinsEl.classList.add('bump');
-      }
+      if (up) replay(this.coinsEl, 'bump');
     }
     const waiting = benchCounts(g);
     if (this.shop) this.signs[this.shop].update(waiting);
@@ -277,13 +274,7 @@ export class App {
       lapidary: WORKSHOPS.lapidary.reduce((n, id) => n + waiting[id], 0),
       forge: g.forge.lots().length,
     };
-    for (const [id, els] of this.badges) {
-      const n = counts[id] ?? 0;
-      for (const el of els) {
-        el.hidden = n === 0;
-        setText(el, String(n));
-      }
-    }
+    for (const [id, els] of this.badges) for (const el of els) setBadge(el, counts[id] ?? 0);
     this.active?.render();
     this.fit();
   }

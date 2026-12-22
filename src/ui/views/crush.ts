@@ -6,7 +6,7 @@ import type { OreLot } from '../../core/types';
 import type { App } from '../app';
 import { blit } from '../art';
 import { assetUrl } from '../assets';
-import { clear, h, setText } from '../dom';
+import { clear, h, replay, setText } from '../dom';
 import { Hammer } from '../hammer';
 import { orePatchPixels, renderHeap, renderOre, richness } from '../metalArt';
 import { OreBench } from '../oreBench';
@@ -22,6 +22,8 @@ export class CrushView extends OreBench {
   private pedestal = h('img', { class: 'pedestal', src: assetUrl('pedestal'), alt: '' });
   private pips = h('div', { class: 'pips' });
   private left = h('span', { class: 'num' });
+  /** The lump on the pedestal: another one is put down with a little thud. */
+  private onPedestal: string | null = null;
 
   constructor(app: App) {
     super(app, 'crush', {
@@ -39,6 +41,7 @@ export class CrushView extends OreBench {
   }
 
   protected listen(signal: AbortSignal): void {
+    this.onPedestal = null;
     this.canvas.addEventListener('pointerdown', (e) => this.onPress(e), { signal });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
   }
@@ -93,6 +96,10 @@ export class CrushView extends OreBench {
   }
 
   protected update(lot: OreLot): void {
+    if (lot.id !== this.onPedestal) {
+      this.onPedestal = lot.id;
+      replay(this.canvas, 'land');
+    }
     const n = buildOre(lot.seed, lot.crush.variant).count;
     clear(this.pips);
     for (let p = 0; p < n; p++) this.pips.appendChild(h('span', { class: `pip ${lot.crush.removed.includes(p) ? 'off' : 'on'}` }));

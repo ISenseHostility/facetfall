@@ -6,7 +6,7 @@ import type { GemSlot, Piece, SettingStyle, Stone } from '../../core/types';
 import { artScale, artStep, type App, type Layout, type View } from '../app';
 import { stoneIcon } from '../art';
 import { assetUrl, ctx2d } from '../assets';
-import { clear, fmt, h, setText } from '../dom';
+import { clear, fmt, h, replay, setText } from '../dom';
 import { HoldSurface } from '../holdSurface';
 import { drawPiece, pieceIcon, renderSeat, SEAT, settingText } from '../metalArt';
 import { PickDialog } from '../pickDialog';
@@ -259,6 +259,7 @@ export class SetView implements View {
     }
     this.lastKey = '';
     this.app.refresh();
+    replay(this.pips.children[p.slots[no]!.bars.length - 1] as HTMLElement, 'stamp');
   }
 
   // ---------------------------------------------------------------- panel

@@ -50,6 +50,8 @@ export class MineView implements View {
   private impacts: Impact[] = [];
   private dirty = true;
   private lastFoundKey = '';
+  /** Stones that were in the tray before: a new one drops in. */
+  private inTray = new Set<string>();
 
   constructor(private app: App) {
     this.canvas = h('canvas', { class: 'wall-canvas', 'aria-label': 'Rock wall: tap to dig' });
@@ -89,6 +91,7 @@ export class MineView implements View {
     this.canvas.addEventListener('pointerdown', (e) => this.onPress(e), { signal });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
     this.reward.hidden = true;
+    this.inTray = new Set(this.app.game.queue('smash').map((s) => s.id));
     this.tip.mount();
     this.dirty = true;
   }
@@ -230,7 +233,8 @@ export class MineView implements View {
     if (key !== this.lastFoundKey) {
       this.lastFoundKey = key;
       clear(this.foundIcons);
-      for (const s of q.slice(0, this.mobile ? 3 : 6)) this.foundIcons.appendChild(stoneIcon(s, 'sprite icon-2x'));
+      for (const s of q.slice(0, this.mobile ? 3 : 6)) this.foundIcons.appendChild(stoneIcon(s, `sprite icon-2x ${this.inTray.has(s.id) ? '' : 'land'}`));
+      this.inTray = new Set(q.map((s) => s.id));
       if (!this.mobile && q.length > 6) this.foundIcons.appendChild(h('span', { class: 'more num' }, `+${q.length - 6}`));
       if (q.length === 0 && !this.mobile) this.foundIcons.appendChild(h('span', { class: 'empty-note' }, 'Nothing yet'));
     }

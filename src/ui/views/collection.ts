@@ -215,7 +215,7 @@ export class CollectionView implements View {
   private receipt(sold: NonNullable<CollectionView['sold']>, left: number): HTMLElement {
     return h(
       'div',
-      { class: 'detail' },
+      { class: 'detail sold' },
       h('div', { class: 'detail-art slot' }, sold.icon),
       h(
         'div',

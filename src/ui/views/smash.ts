@@ -5,7 +5,7 @@ import { artScale, artStep, type App, type Layout, type View } from '../app';
 import { assetUrl, ctx2d } from '../assets';
 import { blit, patchPixels, renderShell } from '../art';
 import { stoneIcon } from '../art';
-import { clear, h, setText } from '../dom';
+import { clear, h, replay, setText } from '../dom';
 import { Hammer } from '../hammer';
 import { play } from '../sound';
 import { TipCard } from '../tip';
@@ -41,6 +41,8 @@ export class SmashView implements View {
   private dirty = true;
   /** Stone that just opened: stays on the pedestal until the player moves on. */
   private revealed: string | null = null;
+  /** The stone on the pedestal: another one is put down with a little thud. */
+  private onPedestal: string | null = null;
   private lastKey = '';
   private rockRow = h('div', { class: 'rock-left' });
   private rockPanel: HTMLElement;
@@ -85,6 +87,7 @@ export class SmashView implements View {
     this.canvas.addEventListener('pointerdown', (e) => this.onPress(e), { signal });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
     this.tip.mount();
+    this.onPedestal = null;
     this.dirty = true;
   }
 
@@ -170,11 +173,7 @@ export class SmashView implements View {
       play('gemhit');
       this.flashT0 = now;
       this.app.pop(`✕ Gem hit −${r.damage}`, e.clientX, e.clientY, 'bad');
-      if (!this.app.reducedMotion) {
-        this.wrap.classList.remove('shake');
-        void this.wrap.offsetWidth;
-        this.wrap.classList.add('shake');
-      }
+      if (!this.app.reducedMotion) replay(this.wrap, 'shake');
     }
     this.dirty = true;
   }
@@ -207,6 +206,10 @@ export class SmashView implements View {
       return;
     }
     const key = `${stone.id}:${stone.stage}:${stone.shell.removed.length}:${stone.damage.length}:${queue.map((s) => s.id + s.stage).join(',')}`;
+    if (stone.id !== this.onPedestal) {
+      this.onPedestal = stone.id;
+      replay(this.canvas, 'land');
+    }
     if (key !== this.lastKey) {
       this.lastKey = key;
       this.dirty = true;

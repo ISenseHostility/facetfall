@@ -48,6 +48,8 @@ export class MarketView implements View {
   private shown: string[] = [];
   /** rows traded in this tab: they stay put as a disabled receipt */
   private ghosts = new Map<string, { offer: Offer; text: string }>();
+  /** the last one of those: its receipt is stamped */
+  private justTraded = '';
 
   constructor(private app: App) {
     const head = h('div', { class: 'market-head' }, this.chips, this.note);
@@ -63,6 +65,7 @@ export class MarketView implements View {
     this.lastKey = '';
     this.shown = [];
     this.ghosts.clear();
+    this.justTraded = '';
     if (this.app.game.stock().length === 0) this.app.game.restock();
   }
   unmount(): void {}
@@ -218,7 +221,7 @@ export class MarketView implements View {
   private ghostRow(o: Offer, text: string): HTMLElement {
     const done = h('button', { class: 'btn btn-dark trade-btn', type: 'button', disabled: true }, text);
     const go = o.buying && this.tab === 'ore' ? button('Crush it', { kind: 'gold', cls: 'to-forge', onClick: () => this.toForge(o.id) }) : null;
-    return h('div', { class: 'row traded', 'data-id': o.id }, this.item(o), h('div', { class: 'c-score' }), h('div', { class: 'c-price' }), h('div', { class: 'c-trade' }, go ?? done));
+    return h('div', { class: `row traded ${o.id === this.justTraded ? 'fresh' : ''}`, 'data-id': o.id }, this.item(o), h('div', { class: 'c-score' }), h('div', { class: 'c-price' }), h('div', { class: 'c-trade' }, go ?? done));
   }
 
   private toForge(id: string): void {
@@ -236,6 +239,7 @@ export class MarketView implements View {
       btn.disabled = true;
       // the receipt is recorded first: the trade re-renders the list synchronously
       this.ghosts.set(o.id, { offer: o, text: `✓ ${o.buying ? 'Bought' : 'Sold'} ${price}` });
+      this.justTraded = o.id;
       const r = o.trade();
       if (!r.ok) this.ghosts.delete(o.id);
       this.lastKey = '';

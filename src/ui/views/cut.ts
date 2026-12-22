@@ -7,7 +7,7 @@ import { artScale, artStep, type App, type Layout, type View } from '../app';
 import { assetUrl, ctx2d } from '../assets';
 import { blit, renderPolish, renderWorkpiece, shapePreview } from '../art';
 import { CutDialog } from '../cutDialog';
-import { clear, h, setText } from '../dom';
+import { clear, h, replay, setText } from '../dom';
 import { HoldSurface } from '../holdSurface';
 import { play } from '../sound';
 import { TimingBar } from '../timingBar';
@@ -252,6 +252,7 @@ export class CutView implements View {
       this.lastKey = '';
       this.render();
     }
+    replay(this.facetPips.children[n - 1] as HTMLElement, 'stamp');
     this.dirty = true;
   }
 
