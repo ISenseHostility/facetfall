@@ -9,7 +9,7 @@ import { facetOutcome, insideCuts, SHAPE_INFO, targetCut } from '../src/core/cut
 import { clawsOn, emptySeat, fitGem, type GemFit } from '../src/core/mount';
 import { ITEMS, METALS, SHAPES, SPECIES, type Shape, type Species } from '../src/core/types';
 
-const dir = resolve(__dirname, '..', 'public', 'assets');
+const dir = resolve(__dirname, '..', 'src', 'assets');
 
 type Pixels = { w: number; h: number; a: Uint8Array; rgba: Buffer };
 /** Each file is decoded once: the atlases are read cell by cell. */

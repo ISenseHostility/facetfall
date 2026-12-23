@@ -32,6 +32,11 @@ export class TimingBar {
     this.el.style.height = `${this.el.height * s}px`;
   }
 
+  /** On a low screen: as wide as it can be, but no higher than it must. */
+  layoutLow(steps: number, maxW: number): void {
+    this.layout(steps, Math.max(3, Math.min(8, Math.floor((maxW / 2 - 4) / steps))), 0);
+  }
+
   draw(toneAt: (step: number) => BarTone, marker: number, live = true): void {
     const { ctx, cellW: cw } = this;
     ctx.clearRect(0, 0, this.el.width, this.el.height);

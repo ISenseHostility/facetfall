@@ -131,8 +131,8 @@ export class MineView implements View {
     this.canvas.height = ch;
     this.ctx = ctx2d(this.canvas);
     // largest scale that fits beside/above the panels
-    const availW = l.mobile ? l.stageW - 8 : l.stageW - 380;
-    const availH = l.mobile ? l.stageH - 200 : l.stageH - 200;
+    const availW = l.low ? l.stageW - 280 : l.mobile ? l.stageW - 8 : l.stageW - 380;
+    const availH = l.stageH - (l.low ? 12 : 200);
     this.applyScale(Math.max(1, Math.min(l.mobile ? 6 : 8, artScale(Math.min(availW / cw, availH / ch), l.mobile))));
     this.dirty = true;
   }

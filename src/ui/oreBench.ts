@@ -15,7 +15,7 @@ export interface BenchSpec {
   tip: [title: string, text: string];
   /** Art canvas in native pixels, and the room beside and below it on a desktop and a phone. */
   art: { w: number; h: number };
-  room: { desktop: [w: number, h: number]; phone: [w: number, h: number] };
+  room: { desktop: [w: number, h: number]; phone: [w: number, h: number]; /** Height only: the panel is beside it. */ low: number };
   /** Largest art scale. */
   max: number;
   /** Heading when there is no lot for this bench. */
@@ -39,6 +39,7 @@ export abstract class OreBench implements View {
   protected readonly tip: TipCard;
   protected scale = 4;
   protected mobile = false;
+  private low = false;
   protected dirty = true;
   /** The lot that was just finished here: it stays up until the player moves on. */
   protected finished: OreLot | null = null;
@@ -135,17 +136,19 @@ export abstract class OreBench implements View {
 
   layout(l: Layout): void {
     this.mobile = l.mobile;
+    this.low = l.low;
     this.tip.place(l.mobile, this.el, this.wrap);
-    const [rw, rh] = l.mobile ? this.spec.room.phone : this.spec.room.desktop;
+    const { room } = this.spec;
+    const [rw, rh] = l.low ? [0, room.low] : l.mobile ? room.phone : room.desktop;
     const { w, h: ah } = this.spec.art;
-    const max = Math.min((l.stageW - rw) / w, (l.stageH - rh) / ah);
+    const max = Math.min((l.artW - rw) / w, (l.stageH - rh) / ah);
     this.applyScale(Math.max(this.least, Math.min(this.spec.max, artScale(max, l.mobile))));
     this.dirty = true;
   }
 
   /** Smallest art scale. */
   private get least(): number {
-    return this.mobile ? 1.5 : 2;
+    return this.low ? 1 : this.mobile ? 1.5 : 2;
   }
 
   private applyScale(scale: number): void {

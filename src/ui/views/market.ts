@@ -185,7 +185,7 @@ export class MarketView implements View {
     }
     this.note.textContent =
       this.tab === 'gems'
-        ? `The merchant asks ${Math.round((BALANCE.market.buyMarkup - 1) * 100)}% over the sale price. Collection space: ${g.capacityLeft()}.`
+        ? `The merchant asks ${Math.round((BALANCE.market.buyMarkup - 1) * 100)}% over the sale price. A new gem comes in every time you sell one. Collection space: ${g.capacityLeft()}.`
         : this.tab === 'ore'
           ? 'A better grade means more metal in the lump. New ore comes in every time you smelt.'
           : 'Gems sell by species and score, metal by volume. Jewellery is worth more than both. Ore sells at a loss.';

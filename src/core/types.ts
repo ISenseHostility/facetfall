@@ -85,7 +85,12 @@ export interface Stone {
   disposition: 'pending' | 'kept' | 'set' | null;
   listedAt: number | null;
   boughtFor: number | null;
+  /** The player sold it once: on the merchant's shelf it is a buy-back, not fresh stock. */
+  resold?: boolean;
 }
+
+/** Best score of every species and cut the player has finished. */
+export type Logbook = Partial<Record<Species, Partial<Record<Shape, number>>>>;
 
 // ---------------------------------------------------------------- metal
 
@@ -208,6 +213,7 @@ export interface SaveData {
   crucible: Record<Metal, number>;
   ingots: Record<string, Ingot>;
   pieces: Record<string, Piece>;
+  logbook: Logbook;
   active: Record<ActiveKey, string | null>;
   stats: { totalTaps: number; extracted: number; sold: number; bought: number; smelted: number; cast: number };
   settings: { sound: boolean };

@@ -32,7 +32,7 @@ import signs as N
 
 ROOT = os.path.dirname(HERE)
 SRC = os.path.join(ROOT, 'design', 'gem-game-design', 'assets')
-DST = os.path.join(ROOT, 'public', 'assets')
+DST = os.path.join(ROOT, 'src', 'assets')
 MASKS_TS = os.path.join(ROOT, 'src', 'generated', 'masks.ts')
 os.makedirs(DST, exist_ok=True); os.makedirs(os.path.dirname(MASKS_TS), exist_ok=True)
 

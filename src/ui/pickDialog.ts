@@ -1,4 +1,4 @@
-import { clear, h } from './dom';
+import { clear, closeOnBackdrop, h } from './dom';
 
 export interface PickCard {
   key: string;
@@ -8,6 +8,8 @@ export interface PickCard {
   label: string;
   /** Small number in the corner of the picture. */
   corner?: string;
+  /** A tick in the other corner. */
+  ticked?: boolean;
   /** Second line under the name. */
   note?: string;
   sel?: boolean;
@@ -39,12 +41,7 @@ export class PickDialog {
       h('p', { class: 'dialog-note' }, note),
       this.grid,
     );
-    // a press on the backdrop lands on the dialog element itself
-    this.el.addEventListener('click', (e) => {
-      if (e.target !== this.el) return;
-      const r = this.el.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) this.close();
-    });
+    closeOnBackdrop(this.el);
     this.el.addEventListener('close', () => clear(this.grid));
   }
 
@@ -62,7 +59,7 @@ export class PickDialog {
           'aria-pressed': c.sel ? 'true' : 'false',
           disabled: !!c.disabled,
         },
-        h('span', { class: 'shape-slot' }, c.art, c.corner ? h('span', { class: 'shape-count num' }, c.corner) : null),
+        h('span', { class: 'shape-slot' }, c.art, c.corner ? h('span', { class: 'shape-count num' }, c.corner) : null, c.ticked ? h('span', { class: 'shape-tick' }, '✓') : null),
         h('span', { class: 'shape-name' }, c.name),
         c.note ? h('span', { class: 'shape-note' }, c.note) : null,
       );

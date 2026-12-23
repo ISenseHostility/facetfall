@@ -112,8 +112,8 @@ export class SmashView implements View {
     this.canvas.width = n;
     this.canvas.height = n;
     this.ctx = ctx2d(this.canvas);
-    const availW = l.mobile ? l.stageW - 16 : l.stageW - 420;
-    const availH = l.mobile ? l.stageH - 270 : l.stageH - 230;
+    const availW = l.artW - (l.mobile ? 16 : 420);
+    const availH = l.stageH - (l.low ? 40 : l.mobile ? 270 : 230);
     this.applyScale(Math.max(2, Math.min(10, artScale(Math.min(availW / n, availH / n), l.mobile))));
     this.dirty = true;
   }

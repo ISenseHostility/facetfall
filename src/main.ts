@@ -23,19 +23,13 @@ import { SmashView } from './ui/views/smash';
 import { SmeltView } from './ui/views/smelt';
 import { isPlace } from './ui/workshops';
 
-function storage(): StorageLike {
+/** The browser's storage, or null where it is blocked. A full one will do: the save in it can still be read. */
+function storage(): StorageLike | null {
   try {
-    const k = '__facetfall_probe';
-    localStorage.setItem(k, '1');
-    localStorage.removeItem(k);
+    localStorage.getItem(SAVE_KEY);
     return localStorage;
   } catch {
-    const mem = new Map<string, string>();
-    return {
-      getItem: (k) => mem.get(k) ?? null,
-      setItem: (k, v) => void mem.set(k, v),
-      removeItem: (k) => void mem.delete(k),
-    };
+    return null;
   }
 }
 
@@ -51,7 +45,7 @@ async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
   const store = storage();
   if (params.has('reset')) {
-    store.removeItem(SAVE_KEY);
+    store?.removeItem(SAVE_KEY);
     history.replaceState(null, '', location.pathname + location.hash);
   }
   await loadAssets();
@@ -64,6 +58,7 @@ async function boot(): Promise<void> {
     storage: store,
     clock: { now: () => performance.now(), wall: () => Date.now() },
     seed: randomSeed(),
+    tab: randomSeed().toString(16).padStart(9, '0'),
   });
   root.innerHTML = '';
   const app = new App(game, root);
@@ -71,6 +66,8 @@ async function boot(): Promise<void> {
     app.register(new V(app));
   const start = location.hash.slice(1);
   app.go(isPlace(start) ? start : 'mine');
+  // a font is only fetched for text that uses it, and lines break elsewhere once it is there
+  document.fonts.addEventListener('loadingdone', () => app.relayout());
   if (game.notice) app.toast(game.notice, 'bad', 7000);
   // Handle for debugging and automated browser checks. The probe only reads:
   // it answers what a native pixel shows, using the same functions as the game.

@@ -57,7 +57,7 @@ export class SieveView extends OreBench {
     super(app, 'sieve', {
       tip: ['Shake the sieve', 'Drag it left and right, quickly. Too slow does little, too hard throws metal off.'],
       art: { w: W, h: H },
-      room: { desktop: [440, 208], phone: [0, 276] },
+      room: { desktop: [440, 208], phone: [0, 276], low: 84 },
       max: 6,
       empty: 'Nothing to sieve',
     });
@@ -68,7 +68,8 @@ export class SieveView extends OreBench {
   }
 
   override layout(l: Layout): void {
-    this.gauge.layout(STEPS, l.mobile ? 4 : 5, l.mobile ? l.stageW - 12 : Math.min(480, l.stageW - 420));
+    if (l.low) this.gauge.layoutLow(STEPS, l.artW);
+    else this.gauge.layout(STEPS, l.mobile ? 4 : 5, l.mobile ? l.stageW - 12 : Math.min(480, l.stageW - 420));
     super.layout(l);
   }
 

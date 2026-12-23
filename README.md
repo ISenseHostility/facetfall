@@ -61,7 +61,7 @@ Everything is called by its name: an *Unknown geode* until its shell opens, then
 Every screen says what to do next, on most of them in a line at the bottom. Mine, Smash, Cut,
 Polish and every bench of the forge show a short tip the first time; *≡ → Show tips again* brings the tips back. On a
 phone the tip is a strip above the art, so it covers nothing; close it with ✕, or it goes away
-once the job is done.
+once the job is done. Turn the phone on its side and the tabs move to the left, with the controls next to the art.
 
 On a touch screen only the first finger counts, everywhere in the game. Other fingers are
 ignored until the first one is lifted, and pinch zoom is off.
@@ -73,8 +73,9 @@ ignored until the first one is lifted, and pinch zoom is off.
 | **Cut** | **Choose a cut** opens a grid with all 20 cuts, drawn in your gem's own colours (the number of facets is in brackets): round brilliant (12), oval (12), princess (4), cushion (12), radiant (8), emerald cut (8), asscher (8), baguette (4), pear (10), heart (10), cabochon (10), marquise (8), trillion (9), rose (12), briolette (8), Portuguese (16), old mine (8), square (4), hexagon (6) or octagon (8). The cut locks on the first facet. Press and hold: the marker sweeps along the bar. Release on green for a perfect facet. Orange, the first half of the zone, gives an okay facet (**−2**). Release on red and the facet is rough (**−4**). Only rough facets leave a visible flaw on the gem. Under the bar, green is underlined solid and orange dotted, and each facet's pip shows ✓, ≈ or ✕, so you can tell them apart without colour. There are no retries. | Hold the button or the bar, or hold Space or Enter on the button. You may slide off before letting go. |
 | **Polish** | Rub back and forth or in circles over the gem. Each pass needs about six gem widths of real movement. When a pass is done, pick the next finer pad yourself: 400 Coarse → 1000 Medium → 3000 Fine. Going back to a coarser pad resets all polish to dull and costs **−2, −4, −6…** for the 1st, 2nd, 3rd backward switch. | Press and drag on the gem |
 | **Forge** | Turn raw ore into metal and metal into jewellery, on seven benches. See [The forge](#the-forge). | |
-| **Market** | *Gems* and *Ore* are what the merchant offers, *Sell* is everything of yours that can go: gems, jewellery, ingots and ore. Every line shows what it is, its grade or volume and the exact price. | Tap |
+| **Market** | *Gems* and *Ore* are what the merchant offers, *Sell* is everything of yours that can go: gems, jewellery, ingots and ore. Every line shows what it is, its grade or volume and the exact price. The merchant always has six gems of their own, one of them new after each gem you sell, and next to them the last two you sold. | Tap |
 | **Collection** | Your gems, jewellery, ingots and ores, 12 per page, with the details of each and a Sell button. From here you can also set gems in a piece, melt an ingot or take ore to the bench it is waiting at. | Tap |
+| **Logbook** | The book in the Collection: every species in every cut, 400 in all. A cut is written down when you finish a gem you mined yourself, with the best score you got for it. Cuts you have made carry a ✓ in the list of cuts. | Tap |
 
 **Grades:** S 95–100, A 85–94, B 70–84, C 55–69, D 40–54, F 0–39.
 
@@ -191,7 +192,7 @@ Every tunable number is in [`src/core/balance.ts`](src/core/balance.ts):
 - `polish`: travel per pass, regression step, rubbing filters (jitter, jump, speed limits)
 - `rarity`: how often each species is mined or stocked (weights out of 1000)
 - `veryRare`, `ultraRare`: species tagged *Very rare* or *Ultra rare* when their shell opens
-- `market`: starting coins, base prices, price curve, buy markup, merchant stock size and score range
+- `market`: starting coins, base prices, price curve, buy markup, how many gems the merchant has, how many are new after each one you sell, how many of yours can be bought back, score range
 - `market.metal`: what a cm³ of each metal sells for
 - `ore`: metal per grade, how often grades and metals turn up, lump sizes, asking price, what selling it back pays, stock
 - `crush`, `grind`, `sieve`, `separate`: work per step, speed limits of the sieve, what mistakes cost
@@ -205,20 +206,31 @@ the views only display them. Methods, melting points, volumes and gem slots are 
 
 ## Saves
 
-- The save lives in `localStorage` under **`facetfall.save`** (versioned, currently `version: 2`; saves from before the forge load as they are).
+- The save lives in `localStorage` under **`facetfall.save`** (versioned, currently `version: 3`; older saves load as they
+  are, and their logbook starts with the finished gems that are still in them).
   It is written after every committed action (a stone extracted, a patch broken, a facet cut,
   a pad changed, a lump crushed, a piece cast, a trade). Progress in between (polishing, grinding,
   sieving, smelting) is written every second and when the page is hidden or closed.
+- **Export and import:** *≡ → Export* gives you the save as a file, *≡ → Import* puts it back, here or on another device.
+  Browsers can delete a site's data (Safari after about a week without a visit), so export now and then.
 - **Reset:** *≡ → Reset save → Yes, reset*, or open the game with `?reset` in the URL, or delete
-  the `facetfall.save` key in your browser's dev tools.
-- A save that cannot be read is copied to `facetfall.save.corrupt` before a new workshop starts,
-  and the game shows a notice.
+  the `facetfall.save` key in your browser's dev tools. The sound setting stays as it is.
+- **Two tabs:** only the tab that opened the workshop last plays and saves. The other one stops and offers *Play here*.
+  `facetfall.tab` holds the id of the tab that is playing.
+- **When saving fails** (storage full or blocked) the game says so, marks the ≡ button for as long as it lasts, and tries
+  again every second. Export works all the same.
+- **A damaged save** loses only what is damaged: a gem, ore, ingot or piece that cannot be read is left out, and the rest
+  is kept. The save as it was goes to `facetfall.save.corrupt` first (then `.corrupt.2` up to `.corrupt.5`; the first four are
+  never overwritten), and the game shows a notice. Only a save that cannot be read at all starts a new workshop.
 - `facetfall.tips` remembers which first-time tips you have seen.
 
 ## Assets
 
-The shipped PNGs in `public/assets/`, the hit masks in `src/generated/masks.ts` and the ore masks,
+The shipped PNGs in `src/assets/`, the hit masks in `src/generated/masks.ts` and the ore masks,
 metal colours and gem slots in `src/generated/metals.ts` are generated and committed. The game itself needs no Python.
+
+The build puts a hash of the content in every file name, art included, so [`docker/nginx.conf`](docker/nginx.conf) lets
+browsers keep `/assets/` for a year: a new version brings new names, and old art can never show up next to new code.
 
 To regenerate them (Python 3 with `numpy` and `Pillow`):
 
@@ -247,7 +259,7 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
   shape), the pieces without their gem seats (`castings.png`, one cell per metal and piece), the tools of every bench, their
   icons and two backgrounds. Gravel, dust, molten metal and set gems,
   with the metal around them, are drawn by the game itself. Where a gem goes, and how big, is `SLOTS`.
-- `art-src/signs.py` draws the workshop sign (board, chain and hook) and the icon of the Lapidary tab.
+- `art-src/signs.py` draws the workshop sign (board, chain and hook) and the icons of the Lapidary tab and the logbook.
 - The script checks that every rough fits inside every shell and holds every cut, and that each
   cut's outline is the same for all species.
 - Regenerating is deterministic. Running it on this tree reproduces the committed files byte for byte.
@@ -258,7 +270,7 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
 
 ```sh
 npm run typecheck  # strict TypeScript
-npm test           # Vitest: rules, saves, assets (141 tests)
+npm test           # Vitest: rules, saves, assets (161 tests)
 npm run build && npm run e2e   # browser play-through
 ```
 
@@ -273,7 +285,9 @@ npm run build && npm run e2e   # browser play-through
   clean facets counted as perfect; cancel; duplicate releases.
 - **Polish:** stationary rubbing gives nothing; grit skipping is blocked; repeated regressions;
   save recovery; completion; a perfect run keeps the ceiling.
-- **Market:** pricing; insufficient funds; buy then sell; double trades.
+- **Market:** pricing; insufficient funds; buy then sell; double trades; the merchant always has gems of their own.
+- **Saves:** one damaged item costs only that item; backups are not overwritten; full, blocked and shared
+  storage; reset; export and import; the logbook, also in older saves.
 - **Rarity:** species are drawn in proportion to their weights; the five dearest stones are the five
   rarest; ruby and diamond are tagged *Very rare* and the pink diamond, about 1 stone in 500,
   *Ultra rare*; the rarity-weighted average price stays near 180.
@@ -281,7 +295,7 @@ npm run build && npm run e2e   # browser play-through
 - **Forge:** buying; ore always sells for less than it cost, at every step; any waiting lot can go on its bench; every area of every lump can be crushed; losses of each step and their limits; the
   sieve judges speed the same at any pointer rate; each metal's method; a player with ordinary
   reactions keeps the furnace in the green for every metal; volumes add up to the last mm³; both
-  settings and how hard they are; old saves; damaged saves; the whole line from ore to a sold ring.
+  settings and how hard they are; old saves; the whole line from ore to a sold ring.
 - **Workshops:** which bench a tab opens; stones, ore and jewellery are called by name, and a sealed stone
   never gives away its species; a pour takes longer for more metal.
 - **Assets:** masks equal the PNG alpha (atlas cells included); ore masks match the forge art; every
@@ -296,6 +310,9 @@ npm run build && npm run e2e   # browser play-through
 - **Next rough:** cuts gems back to back without leaving the bench, by touch and by mouse.
 - **Phone sizes:** a first visit to every workbench on four screens from 360×640 to 430×932. The tips
   cover nothing, the hold button is in view and the cut grid fits without scrolling.
+- **A phone on its side:** the same, and every bench of the forge, on seven screens from 740×280 to 932×430.
+- **Saves:** the menu by mouse and keyboard, two tabs, blocked and full storage, a save exported on a desktop and
+  imported on a phone, a damaged save, and the logbook.
 - **Forge:** raw ore from the market to a sold ring with a gem in it, on a desktop and on a phone, then a
   wrong method, a bad flush setting and an ingot sale. Every bench is also checked on the four phone sizes.
 - **Ores:** a workshop with 45 lots, on a desktop and on a phone: picking any of them at every bench, the
@@ -316,7 +333,7 @@ Environment variables:
 | Variable | Effect |
 |---|---|
 | `E2E_URL` | Test an already running server instead of starting `vite preview` |
-| `E2E_ONLY` | Run one part only: `desktop`, `mobile`, `reduced`, `next`, `phones`, `forge`, `forge-mobile`, `ores`, `ores-mobile` or `forge-phones`. Parts can run at the same time, each with its own `E2E_PORT` and `E2E_OUT` |
+| `E2E_ONLY` | Run one part only: `desktop`, `mobile`, `reduced`, `next`, `phones`, `low` (a phone on its side), `saves`, `forge`, `forge-mobile`, `ores`, `ores-mobile`, `forge-phones` or `forge-low`. Parts can run at the same time, each with its own `E2E_PORT` and `E2E_OUT` |
 | `E2E_PORT` | Port for its own `vite preview` (default 4179) |
 | `E2E_OUT` | Screenshot folder |
 | `E2E_DSF` | Device scale factor of the screenshots |
@@ -326,10 +343,10 @@ Environment variables:
 ```
 src/core/        rules, no DOM: balance, score, mining window, shell, cut, polish,
                  market, metal, sieve, furnace, setting, mount, forge, save (versioned),
-                 hold controller, Game
+                 hold controller, logbook, Game
 src/ui/          DOM/CSS chrome and Canvas 2D sprites; one view per screen
+src/assets/      shipped pixel art
 src/generated/   masks and palettes written by the asset script
-public/assets/   shipped pixel art
 art-src/         asset generators (working copies)
 design/          original handoff, unchanged
 tests/           Vitest suite

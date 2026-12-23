@@ -21,7 +21,7 @@ from scenes import Scene, ROCK, WOODR, GROUND, STONEW, STEEL as STEELR
 from scenes4 import bricks, plank, bench4, torch_s, lamp_sprite
 
 ROOT = os.path.dirname(HERE)
-DST = os.path.join(ROOT, 'public', 'assets')
+DST = os.path.join(ROOT, 'src', 'assets')
 METALS_TS = os.path.join(ROOT, 'src', 'generated', 'metals.ts')
 
 

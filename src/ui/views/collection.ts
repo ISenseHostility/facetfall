@@ -1,26 +1,42 @@
 import { BALANCE } from '../../core/balance';
 import { stepOf } from '../../core/forge';
+import { bestOf, countLogged, LOGBOOK_SIZE } from '../../core/logbook';
 import { castingPrice, cm3, metalLeft, oreSellPrice } from '../../core/metal';
 import { slotDone, slotEmpty, slotOpen } from '../../core/setting';
-import type { Ingot, OreLot, Piece, Stone } from '../../core/types';
+import { gradeOf } from '../../core/score';
+import { SHAPES, SPECIES, type Ingot, type OreLot, type Piece, type Shape, type Species, type Stone } from '../../core/types';
 import type { App, Layout, View } from '../app';
-import { stoneIcon } from '../art';
+import { shapePreview, stoneIcon } from '../art';
+import { assetUrl } from '../assets';
 import { clear, fmt, h } from '../dom';
 import { castIcon, lotIcon, pieceIcon, settingText } from '../metalArt';
 import { play } from '../sound';
 import { button, coin, gradeClass, panel } from '../widgets';
 import { BENCHES } from '../workshops';
-import { facetSummary, ingotName, lotName, lumpText, metalName, originText, pieceName, shapeName, slotsText, speciesName, stoneName } from './names';
+import { facetSummary, ingotName, lotName, lumpText, metalName, originText, pieceName, rareLabel, shapeName, slotsText, speciesName, stoneName } from './names';
 
 type Tab = App['collectionTab'];
+
+/** Anything with a slot in the grid. */
+interface Entry {
+  id: string;
+  /** What its slot is called when it is read out. */
+  label: string;
+  icon: (cls: string) => HTMLCanvasElement;
+  /** Grade letter or number in the corner of its slot. */
+  corner: { text: string; cls: string } | null;
+  /** Everything about it, next to the grid. */
+  card: () => HTMLElement;
+  /** Changes whenever its slot or its card does. */
+  key: string;
+}
 
 /** One thing on the shelf, whatever kind it is. */
 interface Exhibit {
   id: string;
   name: string;
-  icon: (cls: string) => HTMLCanvasElement;
-  /** Grade letter or number in the corner of its slot. */
-  corner: { text: string; cls: string } | null;
+  icon: Entry['icon'];
+  corner: Entry['corner'];
   price: number;
   sell: () => { ok: true; coins: number } | { ok: false; message: string };
   details: () => HTMLElement;
@@ -44,6 +60,10 @@ export class CollectionView implements View {
   /** what was just sold from here: its receipt holds the detail until another pick */
   private sold: { id: string; name: string; icon: HTMLCanvasElement; coins: number } | null = null;
 
+  /** The logbook is open at this species, and at one of its cuts. */
+  private species: Species = SPECIES[0];
+  private cut: Shape | null = null;
+
   constructor(private app: App) {
     const gridPanel = panel('grid-panel', h('div', { class: 'grid-head' }, this.chips, this.count), this.grid, this.pager);
     this.el = h('section', { class: 'view view-collection' }, gridPanel, panel('detail-panel', this.detail));
@@ -66,18 +86,43 @@ export class CollectionView implements View {
 
   /** Turn to the page that shows the selected thing. */
   private toSelected(): void {
-    const sel = this.items(this.tab).findIndex((s) => s.id === this.app.game.state.active.collection);
+    const sel = this.items(this.tab).findIndex((s) => s.id === this.selected());
     this.page = sel >= 0 ? Math.floor(sel / BALANCE.collection.pageSize) : 0;
+  }
+
+  private selected(): string | null {
+    return this.tab === 'logbook' ? this.species : this.app.game.state.active.collection;
   }
 
   // ---------------------------------------------------------------- what is on the shelf
 
-  private items(tab: Tab): Exhibit[] {
+  private items(tab: Tab): Entry[] {
     const g = this.app.game;
-    if (tab === 'gems') return g.collection().map((s) => this.gem(s));
-    if (tab === 'jewellery') return g.forge.pieces().map((p) => this.jewel(p));
-    if (tab === 'ingots') return g.forge.ingots().map((i) => this.ingot(i));
-    return g.forge.lots().map((l) => this.ore(l));
+    if (tab === 'logbook') return SPECIES.map((s) => this.chapter(s));
+    const goods =
+      tab === 'gems'
+        ? g.collection().map((s) => this.gem(s))
+        : tab === 'jewellery'
+          ? g.forge.pieces().map((p) => this.jewel(p))
+          : tab === 'ingots'
+            ? g.forge.ingots().map((i) => this.ingot(i))
+            : g.forge.lots().map((l) => this.ore(l));
+    return goods.map((x) => ({ id: x.id, label: `${x.name}, worth ${fmt(x.price)}`, icon: x.icon, corner: x.corner, card: () => this.card(x), key: `${x.id}${x.price}` }));
+  }
+
+  /** A species in the logbook, shown in its best cut. */
+  private chapter(s: Species): Entry {
+    const book = this.app.game.state.logbook;
+    const n = countLogged(book, s);
+    const best = SHAPES.reduce<Shape>((a, b) => ((bestOf(book, s, b) ?? -1) > (bestOf(book, s, a) ?? -1) ? b : a), SHAPES[0]);
+    return {
+      id: s,
+      label: `${speciesName(s, true)}, ${n} of ${SHAPES.length} cuts`,
+      icon: (cls) => shapePreview(s, best, n ? cls : `${cls} dim`),
+      corner: n ? { text: n === SHAPES.length ? '✓' : String(n), cls: 'volume' } : null,
+      card: () => this.speciesPage(s),
+      key: `${s}${n}${best}`,
+    };
   }
 
   private gem(s: Stone): Exhibit {
@@ -146,13 +191,18 @@ export class CollectionView implements View {
     const size = BALANCE.collection.pageSize;
     const pages = Math.max(1, Math.ceil(items.length / size));
     this.page = Math.min(this.page, pages - 1);
-    const sel = this.sold ? null : (items.find((s) => s.id === g.state.active.collection) ?? items[0] ?? null);
-    const key = `${tab}:${items.map((s) => `${s.id}${s.price}`).join(',')}:${sel?.id}:${this.page}:${this.mobile}:${g.state.coins}:${this.sold?.id}`;
+    const sel = this.sold ? null : (items.find((s) => s.id === this.selected()) ?? items[0] ?? null);
+    const key = `${tab}:${items.map((s) => s.key).join(',')}:${sel?.id}:${this.page}:${this.mobile}:${g.state.coins}:${this.sold?.id}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
     clear(this.chips);
-    for (const [t, text] of [['gems', 'Gems'], ['jewellery', 'Jewellery'], ['ingots', 'Ingots'], ['ores', 'Ores']] as const) {
-      const c = h('button', { class: `chip ${tab === t ? 'active' : ''}`, type: 'button', 'data-tab': t, 'aria-pressed': tab === t ? 'true' : 'false' }, text);
+    for (const [t, text] of [['gems', 'Gems'], ['jewellery', 'Jewellery'], ['ingots', 'Ingots'], ['ores', 'Ores'], ['logbook', 'Logbook']] as const) {
+      const book = t === 'logbook';
+      const c = h(
+        'button',
+        { class: `chip ${book ? 'book-chip' : ''} ${tab === t ? 'active' : ''}`, type: 'button', 'data-tab': t, title: book ? text : null, 'aria-label': book ? text : null, 'aria-pressed': tab === t ? 'true' : 'false' },
+        book ? h('img', { src: assetUrl('i_book'), alt: '', class: 'sprite icon-1x' }) : text,
+      );
       c.addEventListener('click', () => {
         this.app.collectionTab = t;
         this.sold = null;
@@ -162,7 +212,8 @@ export class CollectionView implements View {
       });
       this.chips.appendChild(c);
     }
-    this.count.textContent = tab === 'gems' ? `${items.length} / ${BALANCE.collection.capacity}` : String(items.length);
+    this.count.textContent =
+      tab === 'gems' ? `${items.length} / ${BALANCE.collection.capacity}` : tab === 'logbook' ? `${countLogged(g.state.logbook)} / ${LOGBOOK_SIZE}` : String(items.length);
     clear(this.grid);
     const pageItems = items.slice(this.page * size, this.page * size + size);
     for (let i = 0; i < size; i++) {
@@ -173,14 +224,17 @@ export class CollectionView implements View {
       }
       const b = h(
         'button',
-        { class: `slot ${sel && s.id === sel.id ? 'sel' : ''}`, type: 'button', 'data-id': s.id, 'aria-label': `${s.name}, worth ${fmt(s.price)}` },
+        { class: `slot ${sel && s.id === sel.id ? 'sel' : ''}`, type: 'button', 'data-id': s.id, 'aria-label': s.label },
         s.icon('sprite slot-sprite'),
         s.corner ? h('span', { class: `${s.corner.cls} slot-grade` }, s.corner.text) : null,
       );
       b.addEventListener('click', () => {
         this.sold = null;
         this.lastKey = '';
-        g.setActive('collection', s.id);
+        if (tab === 'logbook') {
+          this.species = s.id as Species;
+          this.cut = null;
+        } else g.setActive('collection', s.id);
         this.render();
       });
       this.grid.appendChild(b);
@@ -188,8 +242,8 @@ export class CollectionView implements View {
     this.renderPager(pages);
     clear(this.detail);
     if (this.sold) this.detail.append(this.receipt(this.sold, items.length));
-    else if (sel) this.detail.append(this.card(sel));
-    else this.renderEmpty(tab);
+    else if (sel) this.detail.append(sel.card());
+    else if (tab !== 'logbook') this.renderEmpty(tab);
   }
 
   private renderPager(pages: number): void {
@@ -210,7 +264,45 @@ export class CollectionView implements View {
     this.pager.append(turn('◀', 'Previous page', -1), h('span', { class: 'num' }, `${this.page + 1} / ${pages}`), turn('▶', 'Next page', 1));
   }
 
-  private renderEmpty(tab: Tab): void {
+  /** The page of a species: all its cuts, those not made yet as shadows. */
+  private speciesPage(s: Species): HTMLElement {
+    const book = this.app.game.state.logbook;
+    const rare = rareLabel(s);
+    const about = h('p', { class: 'cut-about' });
+    const describe = () => {
+      const best = this.cut && bestOf(book, s, this.cut);
+      about.textContent = !this.cut
+        ? 'Every cut you finish yourself is written down, with your best score. Tap one.'
+        : `${shapeName(this.cut)}: ${best === null ? 'not made yet' : `best score ${best}, grade ${gradeOf(best)}`}.`;
+    };
+    const cells = SHAPES.map((sh) => {
+      const best = bestOf(book, s, sh);
+      const grade = best === null ? null : gradeOf(best);
+      const b = h(
+        'button',
+        { class: `slot-btn log-cut ${sh === this.cut ? 'sel' : ''}`, type: 'button', 'data-cut': sh, title: shapeName(sh), 'aria-label': `${shapeName(sh)}: ${best === null ? 'not made yet' : `best score ${best}, grade ${grade}`}` },
+        shapePreview(s, sh, `sprite ${best === null ? 'unseen' : ''}`),
+        grade ? h('span', { class: `${gradeClass(grade)} slot-grade` }, grade) : null,
+      );
+      b.addEventListener('click', () => {
+        this.cut = sh;
+        for (const c of cells) c.classList.toggle('sel', c === b);
+        describe();
+      });
+      return b;
+    });
+    describe();
+    return h(
+      'div',
+      { class: 'log-page' },
+      h('div', { class: 'name-row' }, h('div', { class: 'detail-title' }, speciesName(s, true)), rare ? h('span', { class: `rare-tag ${rare === 'Ultra rare' ? 'ultra' : ''}` }, rare) : null),
+      h('div', { class: 'detail-sub' }, `${countLogged(book, s)} of ${SHAPES.length} cuts · ${countLogged(book)} of ${LOGBOOK_SIZE} in all`),
+      h('div', { class: 'log-cuts' }, ...cells),
+      about,
+    );
+  }
+
+  private renderEmpty(tab: Exclude<Tab, 'logbook'>): void {
     const [title, text] = {
       gems: ['Your showcase is empty', 'Keep a polished gem, or buy one at the market. Kept gems show here with their full history.'],
       jewellery: ['No jewellery yet', 'Cast a ring, a necklace or a crown at the forge. Everything you make shows here.'],

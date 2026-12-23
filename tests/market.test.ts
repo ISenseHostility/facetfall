@@ -131,6 +131,40 @@ describe('trading', () => {
     expect(again.stone(id)!.owner).toBe('merchant');
   });
 
+  it('always has gems of its own, however many the player sells', () => {
+    const { game, clock } = newGame(41);
+    const { stock, buyBack } = BALANCE.market;
+    const own = () => game.stock().filter((s) => s.origin !== 'mined' && !s.resold);
+    expect(own()).toHaveLength(stock);
+    let last = own().map((s) => s.id);
+    const sold: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      clock.advance(1000);
+      const id = finishGem(game, clock, 20);
+      game.sell(id);
+      sold.push(id);
+      const now = own().map((s) => s.id);
+      expect(now).toHaveLength(stock);
+      // something new after every sale, and the rest is still there
+      expect(now.filter((x) => !last.includes(x))).toHaveLength(1);
+      last = now;
+      // the last gems sold can be bought back, the one before is gone for good
+      expect(game.stock().map((s) => s.id).filter((x) => sold.includes(x)).sort()).toEqual(sold.slice(-buyBack).sort());
+      expect(game.stock()).toHaveLength(stock + Math.min(sold.length, buyBack));
+    }
+  });
+
+  it('a gem that was bought and sold again is a buy-back too', () => {
+    const { game } = newGame(43);
+    game.state.coins = 99_999;
+    const gem = game.stock()[0]!;
+    game.buy(gem.id);
+    expect(game.stock()).toHaveLength(BALANCE.market.stock);
+    game.sell(gem.id);
+    expect(game.stock()).toHaveLength(BALANCE.market.stock + 1);
+    expect(game.stock().map((s) => s.id)).toContain(gem.id);
+  });
+
   it('respects collection capacity for keep and buy', () => {
     const { game, clock } = newGame(37);
     game.state.coins = 1e6;

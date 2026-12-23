@@ -69,6 +69,7 @@ export class SetView implements View {
   private finished: { piece: string; slot: number } | null = null;
   private scale = 5;
   private mobile = false;
+  private low = false;
   private dirty = true;
   private lastKey = '';
 
@@ -134,16 +135,18 @@ export class SetView implements View {
 
   layout(l: Layout): void {
     this.mobile = l.mobile;
+    this.low = l.low;
     this.tip.place(l.mobile, this.el, this.wrap);
-    this.bar.layout(BALANCE.set.prong.steps, l.mobile ? 4 : 5, l.mobile ? l.stageW - 12 : Math.min(480, l.stageW - 420));
-    const max = l.mobile ? Math.min((l.stageW - 24) / (SEAT + 32), (l.stageH - 366) / SEAT) : Math.min((l.stageW - 460) / (SEAT + 32), (l.stageH - 278) / SEAT);
+    if (l.low) this.bar.layoutLow(BALANCE.set.prong.steps, l.artW);
+    else this.bar.layout(BALANCE.set.prong.steps, l.mobile ? 4 : 5, l.mobile ? l.stageW - 12 : Math.min(480, l.stageW - 420));
+    const max = l.low ? Math.min((l.artW - 12) / (SEAT + 32), (l.stageH - 150) / SEAT) : l.mobile ? Math.min((l.stageW - 24) / (SEAT + 32), (l.stageH - 366) / SEAT) : Math.min((l.stageW - 460) / (SEAT + 32), (l.stageH - 278) / SEAT);
     this.applyScale(Math.max(this.least, Math.min(7, artScale(max, l.mobile))));
     this.dirty = true;
   }
 
   /** Smallest art scale. */
   private get least(): number {
-    return this.mobile ? 1.5 : 2;
+    return this.low ? 1 : this.mobile ? 1.5 : 2;
   }
 
   private applyScale(s: number): void {

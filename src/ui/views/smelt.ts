@@ -41,7 +41,7 @@ export class SmeltView extends OreBench {
     super(app, 'smelt', {
       tip: ['Mind the heat', `Hold to blow air: it gets hotter. Let go: it cools. Stay on green for ${BALANCE.smelt.durationMs / 1000} seconds.`],
       art: { w: W, h: H },
-      room: { desktop: [440, 278], phone: [8, 346] },
+      room: { desktop: [440, 278], phone: [8, 346], low: 130 },
       max: 6,
       empty: 'Nothing to smelt',
     });
@@ -53,7 +53,8 @@ export class SmeltView extends OreBench {
   }
 
   override layout(l: Layout): void {
-    this.bar.layout(BALANCE.smelt.steps, l.mobile ? 4 : 5, l.mobile ? l.stageW - 12 : Math.min(480, l.stageW - 420));
+    if (l.low) this.bar.layoutLow(BALANCE.smelt.steps, l.artW);
+    else this.bar.layout(BALANCE.smelt.steps, l.mobile ? 4 : 5, l.mobile ? l.stageW - 12 : Math.min(480, l.stageW - 420));
     super.layout(l);
   }
 

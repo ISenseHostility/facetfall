@@ -13,7 +13,7 @@ const STATIC = [
   'wallface', 'shell_0', 'shell_1', 'shell_2', 'shell_3',
   'pad_400', 'pad_1000', 'pad_3000',
   'bg_mill', 'bg_furnace', 'bgm_mill', 'bgm_furnace',
-  'i_forge', 'i_grind', 'i_sieve', 'i_separate', 'i_smelt', 'i_cast', 'i_set', 'm_pan', 'm_magnet', 'm_froth',
+  'i_book', 'i_forge', 'i_grind', 'i_sieve', 'i_separate', 'i_smelt', 'i_cast', 'i_set', 'm_pan', 'm_magnet', 'm_froth',
   'mortar', 'pestle', 'sieve', 'tray', 'pan', 'magnet', 'cell', 'furnace', 'bellows_0', 'bellows_1', 'crucible', 'mould',
 ] as const;
 
@@ -28,8 +28,16 @@ export const IMAGE_NAMES: string[] = [
   'castings',
 ];
 
+/**
+ * Where each picture is. The build puts a hash of the content in the file name, so a browser
+ * can never show a cached picture from an older version next to this code.
+ */
+const FILES = import.meta.glob<string>('../assets/*.png', { eager: true, query: '?url', import: 'default' });
+
 export function assetUrl(name: string): string {
-  return `${import.meta.env.BASE_URL}assets/${name}.png`;
+  const url = FILES[`../assets/${name}.png`];
+  if (!url) throw new Error(`no such asset: ${name}`);
+  return url;
 }
 
 const images = new Map<string, HTMLImageElement>();

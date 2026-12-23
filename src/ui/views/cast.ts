@@ -115,7 +115,7 @@ export class CastView implements View {
   layout(l: Layout): void {
     this.mobile = l.mobile;
     this.tip.place(l.mobile, this.el, this.wrap);
-    const max = l.mobile ? Math.min((l.stageW - 8) / W, (l.stageH - 370) / H) : Math.min((l.stageW - 520) / W, (l.stageH - 160) / H);
+    const max = l.low ? Math.min(l.artW / W, (l.stageH - 70) / H) : l.mobile ? Math.min((l.stageW - 8) / W, (l.stageH - 370) / H) : Math.min((l.stageW - 520) / W, (l.stageH - 160) / H);
     this.applyScale(Math.max(1.5, Math.min(7, artScale(max, l.mobile))));
     this.dirty = true;
     this.lastKey = '';

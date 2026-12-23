@@ -1,8 +1,10 @@
 import { BALANCE } from './balance';
-import { barsFor } from './setting';
+import { logGem } from './logbook';
+import { ITEM_INFO } from './metal';
+import { barsFor, newSlot } from './setting';
 import {
   ACTIVE_KEYS, ITEMS, METALS, METHODS, ORE_GRADES, ORE_STAGES, SHAPES, SPECIES,
-  type ActiveKey, type Ingot, type Metal, type OreLot, type Piece, type SaveData, type Stone,
+  type ActiveKey, type GemSlot, type Ingot, type LedgerEntry, type Logbook, type Metal, type OreLot, type Piece, type SaveData, type Stone,
 } from './types';
 
 export interface StorageLike {
@@ -12,7 +14,10 @@ export interface StorageLike {
 }
 
 export const SAVE_KEY = 'facetfall.save';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
+
+/** Which tab plays: the id of the one that opened the workshop last. Only that one may save. */
+export const TAB_KEY = 'facetfall.tab';
 
 const noActive = (): Record<ActiveKey, null> => Object.fromEntries(ACTIVE_KEYS.map((k) => [k, null])) as Record<ActiveKey, null>;
 const emptyCrucible = (): Record<Metal, number> => Object.fromEntries(METALS.map((m) => [m, 0])) as Record<Metal, number>;
@@ -28,6 +33,7 @@ export function freshSave(seed: number): SaveData {
     crucible: emptyCrucible(),
     ingots: {},
     pieces: {},
+    logbook: {},
     active: noActive(),
     stats: { totalTaps: 0, extracted: 0, sold: 0, bought: 0, smelted: 0, cast: 0 },
     settings: { sound: true },
@@ -86,47 +92,144 @@ function validIngot(i: unknown): i is Ingot {
   return isObj(i) && isStr(i.id) && isNum(i.serial) && isOneOf(METALS, i.metal) && isVolume(i.volume) && i.volume > 0;
 }
 
-function validPiece(p: unknown, stones: Record<string, unknown>): p is Piece {
-  if (!isObj(p) || !isStr(p.id) || !isNum(p.serial) || !isNum(p.seed)) return false;
-  if (!isOneOf(METALS, p.metal) || !isOneOf(ITEMS, p.item) || !isVolume(p.volume) || !Array.isArray(p.slots)) return false;
-  return p.slots.every((s) => {
-    if (!isObj(s) || !Array.isArray(s.bars) || !s.bars.every((b) => isOneOf(['perfect', 'okay', 'rough'], b))) return false;
-    if (s.stoneId === null) return s.style === null && s.bars.length === 0;
-    if (s.style !== 'prong' && s.style !== 'flush') return false;
-    const stone = isStr(s.stoneId) ? stones[s.stoneId] : undefined;
-    return isObj(stone) && stone.disposition === 'set' && s.bars.length > 0 && s.bars.length <= barsFor(s.style);
-  });
+/** A piece without its slots: those are checked against the gems, one by one. */
+function validPiece(p: unknown): p is Piece {
+  return isObj(p) && isStr(p.id) && isNum(p.serial) && isNum(p.seed) && isOneOf(METALS, p.metal) && isOneOf(ITEMS, p.item) && isVolume(p.volume);
 }
 
-export function validateSave(x: unknown): x is SaveData {
-  if (!isObj(x)) return false;
-  if (x.version !== SAVE_VERSION) return false;
-  if (!isNum(x.coins) || x.coins < 0 || !isNum(x.serial) || !isNum(x.rng)) return false;
-  if (!isObj(x.stones)) return false;
-  for (const [id, s] of Object.entries(x.stones)) if (!validStone(s) || s.id !== id) return false;
-  const stones = x.stones;
-  const all = (rec: unknown, ok: (v: unknown) => boolean): boolean =>
-    isObj(rec) && Object.entries(rec).every(([id, v]) => ok(v) && (v as { id: string }).id === id);
-  if (!all(x.ores, validLot) || !all(x.ingots, validIngot) || !all(x.pieces, (p) => validPiece(p, stones))) return false;
-  const pot = x.crucible;
-  if (!isObj(pot) || !METALS.every((m) => isVolume(pot[m]))) return false;
-  if (!isObj(x.active) || !isObj(x.stats) || !isObj(x.settings) || !Array.isArray(x.ledger)) return false;
-  return true;
+const emptySlot = (s: unknown): boolean => isObj(s) && s.stoneId === null && s.style === null && Array.isArray(s.bars) && s.bars.length === 0;
+
+/** A slot with a gem in it that `free` still has. */
+function filledSlot(s: unknown, free: ReadonlySet<string>): s is GemSlot {
+  if (!isObj(s) || !isStr(s.stoneId) || !free.has(s.stoneId)) return false;
+  if (s.style !== 'prong' && s.style !== 'flush') return false;
+  return Array.isArray(s.bars) && s.bars.every((b) => isOneOf(['perfect', 'okay', 'rough'], b)) && s.bars.length > 0 && s.bars.length <= barsFor(s.style);
 }
 
-/** Upgrade older saves in place. v1 is the first shipped format; v2 adds ore, metal and jewellery. */
-export function migrate(raw: unknown): unknown {
+function validEntry(e: unknown): e is LedgerEntry {
+  return isObj(e) && (e.kind === 'sell' || e.kind === 'buy') && isStr(e.stoneId) && isNum(e.coins) && isNum(e.balance) && isNum(e.at);
+}
+
+function readLogbook(raw: unknown): Logbook {
+  const book: Logbook = {};
+  if (!isObj(raw)) return book;
+  for (const species of SPECIES) {
+    const cuts = raw[species];
+    if (!isObj(cuts)) continue;
+    for (const shape of SHAPES) {
+      const score = cuts[shape];
+      if (isNum(score) && score >= 0 && score <= 100) (book[species] ??= {})[shape] = score;
+    }
+  }
+  return book;
+}
+
+/** Upgrade older saves in place. v1 is the first shipped format; v2 adds ore, metal and jewellery; v3 the logbook. */
+function migrate(raw: unknown): unknown {
   if (!isObj(raw)) return raw;
   if (raw.version === 1) {
     raw.ores = {};
     raw.crucible = emptyCrucible();
     raw.ingots = {};
     raw.pieces = {};
-    if (isObj(raw.active)) raw.active = { ...noActive(), ...raw.active };
-    if (isObj(raw.stats)) raw.stats = { smelted: 0, cast: 0, ...raw.stats };
     raw.version = 2;
   }
+  if (raw.version === 2) {
+    // the gems that are still around are the ones it can know about
+    const book: Logbook = {};
+    if (isObj(raw.stones)) for (const s of Object.values(raw.stones)) if (validStone(s)) logGem(book, s);
+    raw.logbook = book;
+    raw.version = 3;
+  }
   return raw;
+}
+
+export type ReadResult =
+  | {
+      ok: true;
+      data: SaveData;
+      /** Things that were too damaged to keep, and whether anything at all had to be put right. */
+      lost: number;
+      damaged: boolean;
+    }
+  | { ok: false; reason: 'unreadable' | 'newer' };
+
+/**
+ * Read a save, from storage or from a file. What is damaged is left out or put back to
+ * a sensible value, and everything else is kept.
+ */
+export function readSave(text: string): ReadResult {
+  let raw: unknown;
+  try {
+    raw = migrate(JSON.parse(text));
+  } catch {
+    return { ok: false, reason: 'unreadable' };
+  }
+  if (!isObj(raw) || !(isObj(raw.stones) || isNum(raw.coins))) return { ok: false, reason: 'unreadable' };
+  if (raw.version !== SAVE_VERSION) return { ok: false, reason: isNum(raw.version) && raw.version > SAVE_VERSION ? 'newer' : 'unreadable' };
+
+  let lost = 0;
+  let damaged = false;
+  const keep = <T extends { id: string }>(rec: unknown, valid: (v: unknown) => v is T): Record<string, T> => {
+    if (!isObj(rec)) {
+      damaged = true;
+      return {};
+    }
+    const all = Object.entries(rec);
+    const good = all.filter((e): e is [string, T] => valid(e[1]) && e[1].id === e[0]);
+    lost += all.length - good.length;
+    return Object.fromEntries(good);
+  };
+  const orElse = <T>(ok: boolean, value: unknown, other: T): T => {
+    if (ok) return value as T;
+    damaged = true;
+    return other;
+  };
+
+  const stones = keep(raw.stones, validStone);
+  const ores = keep(raw.ores, validLot);
+  const ingots = keep(raw.ingots, validIngot);
+  const pieces = keep(raw.pieces, validPiece);
+  // A slot whose gem is gone is empty again, and a gem whose piece is gone goes back on the shelf.
+  const free = new Set(Object.values(stones).filter((s) => s.disposition === 'set').map((s) => s.id));
+  for (const p of Object.values(pieces)) {
+    const slots: unknown[] = Array.isArray(p.slots) ? p.slots : [];
+    p.slots = Array.from({ length: ITEM_INFO[p.item].slots }, (_, i) => {
+      const s = slots[i];
+      if (filledSlot(s, free)) {
+        free.delete(s.stoneId!);
+        return s;
+      }
+      return orElse(emptySlot(s), s, newSlot());
+    });
+  }
+  for (const id of free) {
+    stones[id]!.disposition = 'kept';
+    damaged = true;
+  }
+
+  const ledger = (Array.isArray(raw.ledger) ? raw.ledger : []).filter(validEntry);
+  const pot = isObj(raw.crucible) ? raw.crucible : {};
+  const active = isObj(raw.active) ? raw.active : {};
+  const stats = isObj(raw.stats) ? raw.stats : {};
+  const fresh = freshSave(1);
+  const data: SaveData = {
+    version: SAVE_VERSION,
+    coins: orElse(isNum(raw.coins) && raw.coins >= 0, raw.coins, ledger[ledger.length - 1]?.balance ?? fresh.coins),
+    serial: Math.max(isNum(raw.serial) ? raw.serial : 0, ...[stones, ores, ingots, pieces].flatMap((rec) => Object.values(rec).map((v) => v.serial))),
+    rng: isNum(raw.rng) ? raw.rng : fresh.rng,
+    stones,
+    ores,
+    crucible: Object.fromEntries(METALS.map((m) => [m, orElse(isVolume(pot[m]), pot[m], 0)])) as Record<Metal, number>,
+    ingots,
+    pieces,
+    logbook: readLogbook(raw.logbook),
+    active: Object.fromEntries(ACTIVE_KEYS.map((k) => [k, isStr(active[k]) ? active[k] : null])) as SaveData['active'],
+    stats: Object.fromEntries(Object.keys(fresh.stats).map((k) => [k, isNum(stats[k]) ? stats[k] : 0])) as SaveData['stats'],
+    settings: { sound: !(isObj(raw.settings) && raw.settings.sound === false) },
+    ledger,
+  };
+  return { ok: true, data, lost, damaged: damaged || lost > 0 };
 }
 
 export interface LoadResult {
@@ -135,30 +238,46 @@ export interface LoadResult {
   fresh: boolean;
 }
 
+const BACKUPS = 5;
+export const backupKey = (n: number): string => `${SAVE_KEY}.corrupt${n > 1 ? `.${n}` : ''}`;
+
+/**
+ * Put a damaged save aside. The first ones stay for good; only the last place is used again.
+ * `move`: nothing in it can be used, so where there is no room for two it may leave its own place.
+ */
+function backUp(storage: StorageLike, text: string, move: boolean): boolean {
+  try {
+    for (let n = 1; n <= BACKUPS; n++) {
+      const old = storage.getItem(backupKey(n));
+      if (old === text) return true;
+      if (old !== null && n < BACKUPS) continue;
+      try {
+        storage.setItem(backupKey(n), text);
+      } catch {
+        if (!move) return false;
+        storage.removeItem(SAVE_KEY);
+        storage.setItem(backupKey(n), text);
+      }
+      return true;
+    }
+  } catch {
+    /* no backup, then */
+  }
+  return false;
+}
+
 export function loadSave(storage: StorageLike, seed: number): LoadResult {
-  let text: string | null = null;
-  try {
-    text = storage.getItem(SAVE_KEY);
-  } catch {
-    return { data: freshSave(seed), notice: 'Storage is unavailable: progress will not be saved.', fresh: true };
-  }
+  const text = storage.getItem(SAVE_KEY);
   if (text === null) return { data: freshSave(seed), notice: null, fresh: true };
-  try {
-    const parsed = migrate(JSON.parse(text));
-    if (validateSave(parsed)) return { data: parsed, notice: null, fresh: false };
-  } catch {
-    /* fall through */
+  const r = readSave(text);
+  if (r.ok && !r.damaged) return { data: r.data, notice: null, fresh: false };
+  const kept = backUp(storage, text, !r.ok) ? ' The old data was kept as a backup.' : '';
+  if (r.ok) {
+    const what = r.lost > 1 ? `${r.lost} things in it could not be kept.` : r.lost ? 'One thing in it could not be kept.' : 'It has been put right.';
+    return { data: r.data, notice: `Part of your save was damaged. ${what} Everything else is here.${kept}`, fresh: false };
   }
-  try {
-    storage.setItem(`${SAVE_KEY}.corrupt`, text);
-  } catch {
-    /* ignore */
-  }
-  return {
-    data: freshSave(seed),
-    notice: 'Your save could not be read, so a new workshop was started. The old data was kept as a backup.',
-    fresh: true,
-  };
+  const why = r.reason === 'newer' ? 'Your save is from a newer version of the game' : 'Your save could not be read';
+  return { data: freshSave(seed), notice: `${why}, so a new workshop was started.${kept}`, fresh: true };
 }
 
 export function writeSave(storage: StorageLike, data: SaveData): boolean {

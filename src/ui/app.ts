@@ -1,6 +1,9 @@
-import type { Game } from '../core/game';
+import type { Game, SaveState } from '../core/game';
+import { countLogged } from '../core/logbook';
+import { readSave, TAB_KEY } from '../core/save';
+import type { SaveData } from '../core/types';
 import { assetUrl, installCssImages } from './assets';
-import { clear, fmt, h, prefersReducedMotion, replay, setText } from './dom';
+import { append, clear, closeOnBackdrop, fmt, h, prefersReducedMotion, replay, setText } from './dom';
 import { Sign } from './sign';
 import { play, setSoundEnabled, unlockAudio } from './sound';
 import { button, coin, setBadge } from './widgets';
@@ -8,12 +11,19 @@ import { benchCounts, benchToOpen, isWorkshop, NAV, sceneOf, workshopOf, WORKSHO
 
 export interface Layout {
   mobile: boolean;
+  /** A phone on its side: the phone's compact panels, but next to the art instead of under it. */
+  low: boolean;
   vw: number;
   vh: number;
   /** Room for the view: the stage without the sign that hangs in it. */
   stageW: number;
   stageH: number;
+  /** Width for the art: all of the stage, or what the panel beside it leaves on a low screen. */
+  artW: number;
 }
+
+/** Panel beside the art on a low screen, with the gaps around it. Same as --side in the styles. */
+const LOW_SIDE = 300 + 24;
 
 /**
  * How far one step of art scale goes. Desktop art stays on whole numbers. Phones
@@ -82,7 +92,7 @@ export class App {
   readonly stage: HTMLElement;
   readonly tips = new Tips();
   reducedMotion = prefersReducedMotion();
-  layoutInfo: Layout = { mobile: false, vw: 1280, vh: 800, stageW: 1280, stageH: 712 };
+  layoutInfo: Layout = { mobile: false, low: false, vw: 1280, vh: 800, stageW: 1280, stageH: 712, artW: 1280 };
   private views = new Map<ViewId, View>();
   private active: View | null = null;
   private activeId: ViewId = 'mine';
@@ -92,12 +102,15 @@ export class App {
   private badges = new Map<NavId, HTMLElement[]>();
   /** Which list the market and the collection open with. */
   marketTab: 'gems' | 'ore' | 'sell' = 'gems';
-  collectionTab: 'gems' | 'jewellery' | 'ingots' | 'ores' = 'gems';
+  collectionTab: 'gems' | 'jewellery' | 'ingots' | 'ores' | 'logbook' = 'gems';
   private lastBench: Record<WorkshopId, BenchId> = { lapidary: 'smash', forge: 'crush' };
   private signs: Record<WorkshopId, Sign>;
   private toastBox: HTMLElement;
-  private menu: HTMLElement;
+  private header: HTMLElement;
+  private menu: HTMLDialogElement;
+  private menuBtn: HTMLButtonElement;
   private shownCoins = -1;
+  private shownSaveState: SaveState = 'ok';
 
   constructor(
     readonly game: Game,
@@ -129,12 +142,13 @@ export class App {
     }
     const sign = (shop: WorkshopId) => new Sign(shop, (id) => this.go(id));
     this.signs = { lapidary: sign('lapidary'), forge: sign('forge') };
-    this.menu = h('div', { class: 'menu panel', hidden: true, role: 'dialog', 'aria-label': 'Settings' });
-    const menuBtn = h('button', { class: 'menu-btn', type: 'button', 'aria-label': 'Settings', onclick: () => this.toggleMenu() }, '≡');
-    const header = h('header', { class: 'topbar' }, tabs, this.titleEl, h('div', { class: 'topbar-right' }, this.coinsEl, menuBtn));
+    this.menu = h('dialog', { class: 'menu panel', 'aria-label': 'Settings' });
+    closeOnBackdrop(this.menu);
+    this.menuBtn = h('button', { class: 'menu-btn', type: 'button', 'aria-label': 'Settings', 'aria-haspopup': 'dialog', onclick: () => this.openMenu() }, '≡');
+    this.header = h('header', { class: 'topbar' }, tabs, this.titleEl, h('div', { class: 'topbar-right' }, this.coinsEl, this.menuBtn));
     this.stage = h('main', { class: 'stage' });
     this.toastBox = h('div', { class: 'toasts', 'aria-live': 'polite' });
-    this.root = h('div', { class: 'app' }, header, this.stage, tabbar, this.toastBox, this.menu);
+    this.root = h('div', { class: 'app' }, this.header, this.stage, tabbar, this.toastBox, this.menu);
     mountPoint.appendChild(this.root);
 
     window.addEventListener('resize', () => this.relayout());
@@ -144,8 +158,13 @@ export class App {
         this.active?.interrupt?.();
         game.cancelMining();
         game.flush();
-      }
+      } else game.checkTab();
     });
+    // another tab opened the workshop; a page that comes out of the browser's cache missed the news
+    window.addEventListener('storage', (e) => {
+      if (e.key === TAB_KEY) game.checkTab();
+    });
+    window.addEventListener('pageshow', () => game.checkTab());
     window.addEventListener('blur', () => this.active?.interrupt?.());
     window.addEventListener('pagehide', () => game.flush());
     // Audio can only start inside a gesture.
@@ -231,22 +250,28 @@ export class App {
   }
 
   relayout(): void {
+    if (this.game.saveState === 'moved') return;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const mobile = vw <= 760 || vw / vh < 0.85;
+    const low = vw > vh && vh < 500;
+    const mobile = low || vw <= 760 || vw / vh < 0.85;
     this.root.classList.toggle('mobile', mobile);
+    this.root.classList.toggle('low', low);
     this.root.classList.toggle('desktop', !mobile);
     const rect = this.stage.getBoundingClientRect();
     const stageW = Math.max(1, Math.round(rect.width));
     const fullH = Math.max(1, Math.round(rect.height));
     // phone with the browser's own bars showing: slimmer panels, no repeated hints
     this.root.classList.toggle('short', mobile && fullH < 620);
-    const stageH = Math.max(1, fullH - (this.shop ? this.signs[this.shop].el.offsetHeight : 0));
-    this.layoutInfo = { mobile, vw, vh, stageW, stageH };
+    // on a low screen the header lies over the top of the stage, and the sign hangs in that same strip
+    const top = low ? this.header.offsetHeight : this.shop ? this.signs[this.shop].el.offsetHeight : 0;
+    const stageH = Math.max(1, fullH - top);
+    this.layoutInfo = { mobile, low, vw, vh, stageW, stageH, artW: low ? stageW - LOW_SIDE : stageW };
     // Scene art at the largest whole-number scale that covers the stage.
-    const [aw, ah] = mobile ? [98, 174] : [320, 178];
+    const tall = mobile && !low;
+    const [aw, ah] = tall ? [98, 174] : [320, 178];
     const s = Math.max(1, Math.ceil(Math.max(stageW / aw, fullH / ah)));
-    this.stage.style.backgroundImage = `url("${assetUrl(`${mobile ? 'bgm' : 'bg'}_${sceneOf(this.activeId).bg}`)}")`;
+    this.stage.style.backgroundImage = `url("${assetUrl(`${tall ? 'bgm' : 'bg'}_${sceneOf(this.activeId).bg}`)}")`;
     this.stage.style.backgroundSize = `${aw * s}px ${ah * s}px`;
     this.active?.layout(this.layoutInfo);
     this.fit();
@@ -262,6 +287,8 @@ export class App {
   /** Header balance, and what is waiting in every workshop and at every bench. */
   refresh(): void {
     const g = this.game;
+    if (g.saveState !== this.shownSaveState) this.showSaveState();
+    if (g.saveState === 'moved') return;
     if (g.state.coins !== this.shownCoins) {
       const up = this.shownCoins >= 0 && g.state.coins > this.shownCoins;
       this.shownCoins = g.state.coins;
@@ -277,6 +304,40 @@ export class App {
     for (const [id, els] of this.badges) for (const el of els) setBadge(el, counts[id] ?? 0);
     this.active?.render();
     this.fit();
+  }
+
+  /** Say so when progress is not being saved, and for as long as that lasts. */
+  private showSaveState(): void {
+    const now = this.game.saveState;
+    this.shownSaveState = now;
+    if (now === 'moved') {
+      this.leave();
+      return;
+    }
+    this.menuBtn.classList.toggle('alarm', now !== 'ok');
+    this.menuBtn.setAttribute('aria-label', now === 'ok' ? 'Settings' : 'Settings. Progress is not being saved');
+    if (now === 'ok') this.toast('Saving works again.', 'good');
+    else this.toast(`${NOT_SAVED[now]} You can export your save from the menu.`, 'bad', 8000);
+  }
+
+  /** The workshop is open in another tab now. This page stops, so it cannot save over what happens there. */
+  private leave(): void {
+    this.closeMenu();
+    this.active?.unmount();
+    this.ac?.abort();
+    this.active = null;
+    const back = button('Play here', { kind: 'gold', onClick: () => location.reload() });
+    this.root.replaceChildren(
+      h(
+        'div',
+        { class: 'moved panel', role: 'alertdialog', 'aria-label': 'Open in another tab' },
+        h('h2', null, 'Open in another tab'),
+        h('p', null, 'Your workshop is open in another tab or window, so this one has stopped. Nothing is lost.'),
+        back,
+      ),
+    );
+    this.root.classList.add('left');
+    back.focus();
   }
 
   private lastTrade = -Infinity;
@@ -317,50 +378,74 @@ export class App {
     setTimeout(() => el.remove(), 1100);
   }
 
-  private toggleMenu(): void {
-    if (this.menu.hidden) this.openMenu();
-    else this.closeMenu();
-  }
-
   private closeMenu(): void {
-    this.menu.hidden = true;
+    if (this.menu.open) this.menu.close();
   }
 
   private openMenu(): void {
     const g = this.game;
-    clear(this.menu);
-    const sound = button(g.state.settings.sound ? 'Sound: on' : 'Sound: off', {
+    const soundText = () => (g.state.settings.sound ? 'Sound: on' : 'Sound: off');
+    const sound = button(soundText(), {
       onClick: () => {
         g.setSound(!g.state.settings.sound);
         setSoundEnabled(g.state.settings.sound);
         unlockAudio();
         play('coin');
-        this.openMenu();
+        setText(sound, soundText());
       },
     });
-    const confirmBox = h('div', { class: 'confirm', hidden: true });
-    const reset = button('Reset save', {
-      onClick: () => {
-        confirmBox.hidden = false;
-      },
-    });
-    confirmBox.append(
-      h('p', null, 'Erase every stone, gem, metal and coin and start over?'),
-      button('Yes, reset', {
-        kind: 'gold',
-        onClick: () => {
+    // one box for everything that has to be confirmed or explained
+    const box = h('div', { class: 'confirm', hidden: true, 'aria-live': 'polite' });
+    const say = (text: string, yes?: { label: string; act: () => void }) => {
+      clear(box);
+      append(box, [
+        h('p', null, text),
+        yes && button(yes.label, { kind: 'gold', onClick: yes.act }),
+        yes && button('Cancel', { onClick: () => (box.hidden = true) }),
+      ]);
+      box.hidden = false;
+      box.scrollIntoView({ block: 'nearest' });
+    };
+    /** Another save is on now: begin at the front door. */
+    const startOver = (text: string) => {
+      this.lastBench = { lapidary: 'smash', forge: 'crush' };
+      this.closeMenu();
+      this.go('mine');
+      this.toast(text, 'good');
+    };
+    const reset = () =>
+      say('Erase every stone, gem, metal, coin and your logbook, and start over?', {
+        label: 'Yes, reset',
+        act: () => {
           g.resetSave(Math.floor(Math.random() * 2 ** 31));
           this.tips.reset();
-          this.lastBench = { lapidary: 'smash', forge: 'crush' };
-          this.closeMenu();
-          this.go('mine');
-          this.toast('New workshop started.', 'good');
+          startOver('New workshop started.');
         },
-      }),
-      button('Cancel', { onClick: () => (confirmBox.hidden = true) }),
-    );
-    this.menu.append(
+      });
+    const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, 'aria-label': 'Save file' });
+    file.addEventListener('change', async () => {
+      const picked = file.files?.[0];
+      file.value = ''; // so that the same file can be picked again
+      if (!picked) return;
+      // a full workshop is well under 1 MB
+      const r = readSave(picked.size < 10e6 ? await picked.text().catch(() => '') : '');
+      if (!r.ok) {
+        say(r.reason === 'newer' ? 'That save is from a newer version of the game. Reload the page and try again.' : 'That is not a Facetfall save.');
+        return;
+      }
+      const left = r.lost ? ` Damaged and left out: ${r.lost}.` : '';
+      say(`Replace this workshop with the one in the file? It has ${saveSummary(r.data)}.${left}`, {
+        label: 'Yes, replace',
+        act: () => {
+          g.replaceSave(r.data);
+          startOver('Save imported.');
+        },
+      });
+    });
+    clear(this.menu);
+    append(this.menu, [
       h('div', { class: 'menu-title label' }, 'Workshop'),
+      g.saveState === 'failed' || g.saveState === 'blocked' ? h('p', { class: 'warn' }, NOT_SAVED[g.saveState]) : null,
       h(
         'p',
         { class: 'menu-stats' },
@@ -374,12 +459,45 @@ export class App {
           this.refresh();
         },
       }),
-      reset,
-      confirmBox,
+      h('p', null, 'Your save is only in this browser, and browsers can clear it. Export a copy now and then.'),
+      h(
+        'div',
+        { class: 'menu-row' },
+        button('Export', { cls: 'export-save', onClick: () => say(`Look for ${downloadSave(g)} in your downloads. You can import it here or on another device.`) }),
+        button('Import', { cls: 'import-save', onClick: () => file.click() }),
+      ),
+      file,
+      button('Reset save', { onClick: reset }),
+      box,
       button('Close', { onClick: () => this.closeMenu() }),
-    );
-    this.menu.hidden = false;
+    ]);
+    if (!this.menu.open) this.menu.showModal();
   }
+}
+
+const NOT_SAVED: Record<'failed' | 'blocked', string> = {
+  failed: 'Progress is not being saved: the storage of this browser is full.',
+  blocked: 'Progress is not being saved: this browser blocks storage.',
+};
+
+/** "1,245 coins, 12 gems and stones, …": enough to tell one save from another. */
+function saveSummary(d: SaveData): string {
+  const n = (count: number, one: string, many = `${one}s`) => `${fmt(count)} ${count === 1 ? one : many}`;
+  return [
+    n(d.coins, 'coin'),
+    n(Object.values(d.stones).filter((s) => s.owner === 'player').length, 'gem'),
+    `${n(Object.keys(d.pieces).length, 'piece')} of jewellery`,
+    `${n(countLogged(d.logbook), 'cut')} in the logbook`,
+  ].join(', ');
+}
+
+/** Hand the save to the player as a file. Returns its name. */
+function downloadSave(game: Game): string {
+  const name = `facetfall-${new Date().toLocaleDateString('sv-SE')}.json`;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(game.state)], { type: 'application/json' }));
+  h('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return name;
 }
 
 /**

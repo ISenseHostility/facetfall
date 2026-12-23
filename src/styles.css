@@ -776,14 +776,86 @@ h2 {
 }
 
 .menu {
+  --top: calc(84px + env(safe-area-inset-top));
   position: fixed;
-  right: 12px;
-  top: calc(84px + env(safe-area-inset-top));
-  z-index: 60;
+  inset: var(--top) calc(12px + env(safe-area-inset-right)) auto auto;
+  margin: 0;
+  width: 300px;
+  max-height: calc(100vh - var(--top) - 8px);
+  max-height: calc(100dvh - var(--top) - 8px);
+  background: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.menu[open] {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 300px;
+}
+
+.menu > * {
+  flex: none;
+}
+
+.menu::backdrop {
+  background: rgba(7, 5, 12, 0.4);
+}
+
+.menu-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.menu .warn {
+  color: var(--bad);
+}
+
+/* progress is not being saved */
+.menu-btn.alarm {
+  position: relative;
+}
+
+.menu-btn.alarm::after {
+  content: '!';
+  position: absolute;
+  top: -16px;
+  right: -12px;
+  width: 22px;
+  border: 2px solid var(--dark);
+  background: var(--bad);
+  color: var(--dark);
+  line-height: 18px;
+}
+
+/* the workshop went on in another tab */
+.app.left {
+  display: grid;
+  grid-template: 1fr / 1fr;
+  place-items: center;
+}
+
+.moved {
+  width: min(92%, 420px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.moved h2 {
+  font-family: var(--label);
+  font-size: 16px;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.moved p {
+  margin: 0;
+  line-height: 1.3;
 }
 
 .menu p {
@@ -1369,6 +1441,18 @@ h2 {
 
 .shape-name {
   font-size: 16px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.shape-tick {
+  position: absolute;
+  left: -4px;
+  top: -6px;
+  min-width: 18px;
+  background: var(--dark);
+  color: var(--good);
+  font-size: 14px;
   line-height: 16px;
   text-align: center;
 }
@@ -1972,6 +2056,50 @@ h2 {
 
 .detail-body p {
   color: var(--muted);
+}
+
+/* the logbook: a cut that was never made is only a shadow, a species without any is dim */
+.unseen {
+  filter: brightness(0) invert(0.2) sepia(1) hue-rotate(215deg);
+}
+
+.dim {
+  filter: brightness(0.35) saturate(0.7);
+}
+
+.book-chip img {
+  display: block;
+  margin: -4px 0;
+}
+
+.log-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.log-cuts {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.log-cut {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 60px;
+}
+
+.log-cut canvas {
+  width: 32px;
+  height: 32px;
+}
+
+.detail-body .cut-about {
+  margin: 0;
+  min-height: 2.5em;
+  line-height: 1.25;
 }
 
 /* ---------------------------------------------------------------- forge */
@@ -2672,7 +2800,7 @@ h2 {
 }
 
 .mobile .menu {
-  top: calc(60px + env(safe-area-inset-top));
+  --top: calc(60px + env(safe-area-inset-top));
 }
 
 .mobile .toasts {
@@ -3409,6 +3537,8 @@ h2 {
 
 .mobile .view-collection .chip {
   padding: 0;
+  border-width: 8px 4px;
+  border-image-width: 8px;
   letter-spacing: -1px;
 }
 
@@ -3532,6 +3662,528 @@ h2 {
 .short .facet-pips .pip {
   height: 16px;
   font-size: 14px;
+}
+
+/* the finished gem: two columns of small print, and the buttons in view */
+.short .finish-panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 16px;
+  align-content: start;
+}
+
+.short .finish-panel > :is(.finish-title, .total, .warn, .btn-row) {
+  grid-column: 1 / -1;
+}
+
+.short .finish-panel > .label {
+  display: none;
+}
+
+.short .finish-title,
+.short .bd-row.total {
+  font-size: 16px;
+}
+
+.short .finish-title {
+  justify-content: space-between;
+}
+
+/* the page of a species, small enough to leave room for the shelf below */
+.mobile .log-page {
+  gap: 4px;
+}
+
+.mobile .log-cuts {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.mobile .log-cut {
+  height: 38px;
+  border-width: 4px;
+  border-image-width: 4px;
+}
+
+.mobile .log-cut .slot-grade {
+  min-width: 0;
+  padding: 0 2px;
+  border-width: 0;
+  font-size: 14px;
+  line-height: 14px;
+}
+
+/* ---------------------------------------------------------------- a phone on its side */
+
+/*
+ * Low and wide. The tabs stand on a board at the left, the sign and the purse share one strip
+ * at the top, and what a phone has under the art stands next to it. Everything else is as on
+ * a (short) phone: .low comes with .mobile and .short.
+ */
+.low {
+  --strip: 52px;
+  --side: 300px;
+  grid-template: var(--strip) minmax(0, 1fr) / calc(56px + env(safe-area-inset-left)) minmax(0, 1fr);
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) 0;
+}
+
+.low .tabbar {
+  grid-area: 1 / 1 / 3 / 2;
+  z-index: 6;
+  flex-direction: column;
+  height: auto;
+  padding: 0 0 0 env(safe-area-inset-left);
+  border: 4px solid transparent;
+  border-left-width: 0;
+  border-image: var(--img-ui-sign) 3 fill / 12px / 0 repeat;
+  background: none;
+}
+
+.low .tabbar .tab {
+  flex: 0 1 56px;
+  width: 52px;
+  height: auto;
+  min-height: 0;
+  border-width: 4px;
+  border-image-width: 8px;
+}
+
+.low .tabbar .nav-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.low .tabbar .badge {
+  left: auto;
+  right: -4px;
+  top: -4px;
+}
+
+.low .topbar {
+  grid-area: 1 / 2;
+  height: var(--strip);
+  padding: 0 8px;
+  background: none;
+  pointer-events: none;
+}
+
+.low .topbar > * {
+  pointer-events: auto;
+}
+
+/* the lit bench on the sign says where you are */
+.low:has(.sign) .view-title {
+  display: none;
+}
+
+.low .view-title {
+  text-shadow: var(--outline);
+}
+
+.low .stage {
+  grid-area: 1 / 2 / 3 / 3;
+  grid-template-rows: var(--strip) minmax(0, 1fr);
+}
+
+.low .sign {
+  --drop: 0px;
+  justify-self: start;
+  width: auto;
+  margin-left: 6px;
+}
+
+.low .sign-chain {
+  display: none;
+}
+
+.low .sign-board {
+  border-width: 4px;
+  border-image-width: 8px;
+}
+
+.low .sign-step {
+  height: 44px;
+  min-height: 44px;
+  border-top-width: 6px;
+  border-bottom-width: 6px;
+  min-width: 44px;
+}
+
+.low .menu {
+  --top: var(--strip);
+  width: min(100vw - 24px, 560px);
+}
+
+.low .menu[open] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.low .menu > :is(p, .menu-title, .confirm) {
+  grid-column: 1 / -1;
+}
+
+.low .toasts {
+  top: calc(var(--strip) + 4px);
+}
+
+.low .view,
+.low .sign + .view {
+  padding: 4px 6px 6px;
+}
+
+.low .icon-4x,
+.low .reward-icon {
+  width: 64px;
+  height: 64px;
+}
+
+.low .empty-state {
+  gap: 6px;
+  top: 50%;
+}
+
+.low .view-smash,
+.low .view-polish,
+.low .view-forge {
+  display: grid;
+  /* the row grows with the art, never with the panel: that is how the art knows it is too big */
+  grid-template: auto 1fr / minmax(0, 1fr) var(--side);
+  gap: 4px 12px;
+  align-items: center;
+  justify-items: center;
+}
+
+.low .view > .tip-card {
+  grid-area: 1 / 1 / 2 / 3;
+}
+
+.low .smash-bench,
+.low .polish-bench,
+.low .view-forge > .bench {
+  grid-area: 2 / 1;
+}
+
+.low .view > .side,
+.low .finish-panel {
+  grid-area: 2 / 2;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* mine: the wall, and the counters in a column */
+.low .mine-left {
+  flex-direction: row;
+  gap: 12px;
+}
+
+.low .wall-wrap {
+  margin: auto;
+}
+
+.low .mine-status {
+  flex: none;
+  width: 252px;
+  display: grid;
+  grid-template: 'taps ceiling' auto 'meter meter' auto 'timer timer' auto 'extract smash' auto 'icons icons' auto / 1fr 1fr;
+  gap: 4px 8px;
+}
+
+.low .mine-status .status-row {
+  display: contents;
+}
+
+.low .mine-status .stat:last-child {
+  align-items: flex-end;
+}
+
+.low .mine-status .meter-wrap {
+  grid-area: meter;
+}
+
+.low .mine-status .timer {
+  grid-area: timer;
+  letter-spacing: -0.5px;
+}
+
+.low .mine-status .btn {
+  grid-area: smash;
+  min-width: 0;
+}
+
+.low .mine-status .extract {
+  grid-area: extract;
+}
+
+.low .mine-status .found-icons {
+  grid-area: icons;
+}
+
+.low .found-text {
+  display: none;
+}
+
+/* what you found: picture on the left, words and buttons next to it */
+.low .reward {
+  width: 328px;
+  display: grid;
+  grid-template: 'icon title' auto 'icon line' auto 'btns btns' auto / auto 1fr;
+  gap: 2px 10px;
+  align-items: center;
+  text-align: left;
+}
+
+.low .reward .reward-icon {
+  grid-area: icon;
+}
+
+.low .reward .btn-row {
+  grid-area: btns;
+}
+
+/* cut: the gem on the left, everything you touch on the right */
+.low .cut-bench {
+  flex: 1;
+  display: grid;
+  grid-template: 'work facet' auto 'work picker' auto 'work info' auto 'work hold' auto / minmax(0, 1fr) var(--side);
+  gap: 4px 12px;
+  align-content: center;
+  align-items: center;
+}
+
+.low .cut-choice {
+  min-height: 48px;
+}
+
+.low .view-cut .facet-pips {
+  flex: 1 1 100%;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+/* one line: the counter above says how many facets there are */
+.low .cut-choice .choice-name {
+  font-family: var(--body);
+  text-transform: none;
+}
+
+.low .view-cut .choice-note {
+  display: none;
+}
+
+.low .facet-pips .pip {
+  flex: 0 1 20px;
+  min-width: 0;
+}
+
+/* the panels are narrow: number and grade say it all */
+.low .score-bar {
+  display: none;
+}
+
+.low .rock-left .pips {
+  gap: 2px;
+}
+
+.low .rock-left .pip {
+  width: 8px;
+}
+
+.low .bench-side .prog-row {
+  grid-template-columns: 112px minmax(0, 1fr) 92px;
+}
+
+.low .method .pad-name {
+  font-family: var(--body);
+  text-transform: none;
+}
+
+.low .metal-vol {
+  font-size: 14px;
+  letter-spacing: -1px;
+}
+
+.low .methods {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.low .done-panel {
+  bottom: 12px;
+}
+
+.low .cut-grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.low .shape-card .shape-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.low .shape-card {
+  flex-direction: column;
+  gap: 1px;
+}
+
+.low .dialog-note {
+  display: none;
+}
+
+.low .market-note {
+  display: none;
+}
+
+.low .row {
+  grid-template: 'item score trade' / minmax(0, 1fr) 100px auto;
+}
+
+.low .row .c-score {
+  flex-wrap: wrap;
+}
+
+.low .item-sub {
+  max-width: none;
+}
+
+/* collection: the shelf on the left, what is picked on the right */
+.low .view-collection {
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+}
+
+.low .grid-panel,
+.low .detail-panel {
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.low .grid-panel {
+  flex: 1;
+  max-width: 420px;
+}
+
+.low .detail-panel {
+  order: 1;
+  flex: none;
+  width: var(--side);
+}
+
+.low .grid {
+  grid-auto-rows: 60px;
+}
+
+.low .detail {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+
+.low .detail-art {
+  height: 64px;
+}
+
+.low .detail-sprite {
+  width: 48px;
+  height: 48px;
+}
+
+/* the browser's own bars take their share as well */
+@media (max-width: 700px) {
+  .low {
+    --side: 288px;
+  }
+
+  .low .view-collection .chip {
+    font-family: var(--body);
+    text-transform: none;
+    letter-spacing: -0.3px;
+  }
+}
+
+@media (max-height: 360px) {
+  .low .tip-card strong,
+  .low .cut-bench:has(.cut-choice.btn-gold) .facet-panel,
+  .low .meter-wrap .label,
+  .low .tip-card:not([hidden]) ~ .mine-left .found-icons,
+  .low .view-cut .shape-text {
+    display: none;
+  }
+
+  .low .view-cut .facet-panel {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .low .view-cut .facet-text {
+    flex: none;
+  }
+
+  .low .view-cut .facet-pips {
+    flex: 1;
+  }
+
+  .low .facet-pips .pip {
+    font-size: 0;
+  }
+}
+
+/* the lowest: a small phone with both bars on screen */
+@media (max-height: 300px) {
+  .low .stage .cut-info,
+  .low .stage .mine-status,
+  .low .stage .view > .side {
+    border-width: 4px;
+    border-image-width: 8px;
+  }
+
+  .low .hold-btn {
+    min-height: 44px;
+  }
+
+  .low .cut-choice {
+    min-height: 44px;
+  }
+
+  .low .change-btn {
+    min-height: 40px;
+  }
+
+  .low .bench,
+  .low .bench-side {
+    gap: 2px;
+  }
+
+  .low .view-forge {
+    row-gap: 2px;
+  }
+
+  .low .tip-card:not([hidden]) ~ .cut-bench .facet-panel {
+    display: none;
+  }
+
+  .low .cut-dialog {
+    gap: 0;
+    max-height: calc(100dvh - 4px);
+  }
+
+  /* the first row starts next to the button that closes it */
+  .low .cut-dialog .dialog-head {
+    height: 18px;
+    align-items: flex-start;
+  }
+
+  .low .cut-dialog .dialog-close {
+    position: relative;
+    z-index: 1;
+  }
+
+  .low .cut-grid {
+    padding-right: 40px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

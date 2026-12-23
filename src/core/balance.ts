@@ -91,8 +91,11 @@ export const BALANCE = {
     sellFloor: 0.25,
     sellCurve: 1.75,
     buyMarkup: 1.2,
-    stockMin: 4,
-    stockMax: 8,
+    /** Gems of the merchant's own on the shelf. The oldest few make way after every gem the player sells. */
+    stock: 6,
+    turnover: 1,
+    /** How many of the gems the player sold last stay on the shelf as well, to buy back. */
+    buyBack: 2,
     merchantScoreMin: 35,
     merchantScoreMax: 100,
   },

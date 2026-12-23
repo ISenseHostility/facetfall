@@ -29,7 +29,7 @@ export class CrushView extends OreBench {
     super(app, 'crush', {
       tip: ['Break it up', 'Tap the ore: every blow turns an area into gravel. Hitting gravel scatters metal.'],
       art: { w: N, h: N },
-      room: { desktop: [480, 158], phone: [16, 246] },
+      room: { desktop: [480, 158], phone: [16, 246], low: 12 },
       max: 10,
       empty: 'No ore to crush',
     });

@@ -1,4 +1,4 @@
-"""The sign with a workshop's steps on it, and the icon of the lapidary.
+"""The sign with a workshop's steps on it, and the icons of the lapidary and the logbook.
 
 Called by facetfall_assets.py. Everything but the icon is shown at 4x, like the header it hangs from:
 
@@ -6,6 +6,7 @@ Called by facetfall_assets.py. Everything but the icon is shown at 4x, like the 
   ui_chain.png      one link pair of the chain, tiles downwards
   ui_hook.png       the iron plate that bolts a chain to the board
   i_lapidary.png    16x16 icon: a cut gem
+  i_book.png        16x16 icon: a book with a gem on its cover
 """
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
@@ -13,7 +14,7 @@ import numpy as np
 from core import hx, save, Sketch
 
 ROOT = os.path.dirname(HERE)
-DST = os.path.join(ROOT, 'public', 'assets')
+DST = os.path.join(ROOT, 'src', 'assets')
 INK = '#07050c'
 # lighter than the header's beam, so the sign stands off from it
 WOOD = ['#3a2413', '#5c3a20', '#744a29', '#8a5a33', '#9c6a3e', '#bd8850']
@@ -82,8 +83,27 @@ def gem_icon():
     return s.render(INK)
 
 
+BOOK = ['................',
+        '..############..',
+        '.#rrrrrrrrrrrr#.',
+        '.#dRRRRRRRRRRr#.',
+        '.#dRRRRggRRRRr#.',
+        '.#dRRRgwbgRRRr#.',
+        '.#dRRgwbbbgRRr#.',
+        '.#dRRgbbbcgRRr#.',
+        '.#dRRRgbcgRRRr#.',
+        '.#dRRRRggRRRRr#.',
+        '.#dRRRRRRRRRRr#.',
+        '.#dddddddddddd#.',
+        '.#dppppppppppp#.',
+        '.#dqqqqqqqqqqq#.',
+        '..############..',
+        '................']
+COVER = {'#': INK, 'r': '#c8506a', 'R': '#a03450', 'd': '#6a1f38', 'g': '#f2c14e', 'w': '#e4f4ff', 'b': '#6aa8f4', 'c': '#2c5cb0', 'p': '#f4e8cc', 'q': '#c4b08c'}
+
+
 def build():
-    out = {'ui_sign': board(), 'ui_chain': rows(CHAIN, METAL), 'ui_hook': rows(HOOK, METAL), 'i_lapidary': gem_icon()}
+    out = {'ui_sign': board(), 'ui_chain': rows(CHAIN, METAL), 'ui_hook': rows(HOOK, METAL), 'i_lapidary': gem_icon(), 'i_book': rows(BOOK, COVER)}
     for k, v in out.items(): save(v, os.path.join(DST, f'{k}.png'))
     print('wrote', len(out), 'sign PNGs')
     return out

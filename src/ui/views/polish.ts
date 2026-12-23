@@ -1,5 +1,6 @@
 import { BALANCE } from '../../core/balance';
 import { finishedMask, gemWidthPx } from '../../core/cut';
+import { countLogged, LOGBOOK_SIZE } from '../../core/logbook';
 import { toNativeF } from '../../core/masks';
 import { canRub, isComplete, PADS, passProgressOf, regressionPenalty, RubTracker, shineOf } from '../../core/polish';
 import type { Stone } from '../../core/types';
@@ -140,8 +141,8 @@ export class PolishView implements View {
       this.progress.appendChild(this.progRows);
       this.progress.hidden = false;
     }
-    const availW = l.stageW - (l.mobile ? 8 : 460);
-    const availH = l.stageH - (l.mobile ? 360 : 150);
+    const availW = l.artW - (l.mobile ? 8 : 460);
+    const availH = l.stageH - (l.low ? 12 : l.mobile ? 360 : 150);
     // felt art is 80 px, shown at 4x (320) like the reference when it fits;
     // the gem frame is 32 px at `scale`
     this.applyFelt(Math.max(2, Math.min(4, artScale(Math.min(availW, availH) / 80, l.mobile))));
@@ -241,6 +242,9 @@ export class PolishView implements View {
       if (r.finished) {
         play('done');
         this.app.toast('Fully polished. Keep it or sell it.', 'good');
+        const name = stoneName(s).toLowerCase();
+        if (r.logged === 'new') this.app.toast(`New in your logbook: ${name} (${countLogged(this.app.game.state.logbook)} / ${LOGBOOK_SIZE}).`, 'good', 4000);
+        else if (r.logged === 'better') this.app.toast(`Your best ${name} so far.`, 'good', 4000);
         this.endStroke();
       } else {
         play('pass');
@@ -394,11 +398,11 @@ export class PolishView implements View {
         if (queue.length > 6) this.queueRow.append(h('span', { class: 'num' }, `+${queue.length - 6}`));
       }
       // finish panel
-      this.finish.hidden = !complete;
-      this.side.hidden = complete;
       clear(this.finish);
       if (complete) this.buildFinish(s);
     }
+    this.finish.hidden = !complete;
+    this.side.hidden = complete;
     this.scoreLine.set(q.score, s.maxScore);
     clear(this.value);
     this.value.append(label(complete ? 'Sells for' : 'Projected value'), coin(q.sell, 'value'));

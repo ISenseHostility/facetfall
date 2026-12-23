@@ -48,6 +48,15 @@ export function replay(el: HTMLElement, cls: string): void {
   };
 }
 
+/** A press on the backdrop of a modal dialog closes it. That press lands on the dialog element itself. */
+export function closeOnBackdrop(dialog: HTMLDialogElement): void {
+  dialog.addEventListener('click', (e) => {
+    if (e.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+  });
+}
+
 export function fmt(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }

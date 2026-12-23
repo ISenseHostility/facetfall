@@ -6,7 +6,7 @@ import { STAGE_FOR, stepOf } from '../src/core/forge';
 import { sellPrice } from '../src/core/market';
 import { castingPrice, ITEM_INFO, METAL_INFO, metalLeft, metalPrice, orePrice, oreSellPrice } from '../src/core/metal';
 import { mulberry32 } from '../src/core/rng';
-import { loadSave, MemoryStorage, SAVE_KEY, SAVE_VERSION, validateSave } from '../src/core/save';
+import { loadSave, MemoryStorage, readSave, SAVE_KEY, SAVE_VERSION } from '../src/core/save';
 import { barsFor, settingFactor, settingStep, settingZone } from '../src/core/setting';
 import { buildOre } from '../src/core/shell';
 import { shakeOf, SieveTracker } from '../src/core/sieve';
@@ -102,7 +102,7 @@ describe('selling ore', () => {
     const offer = game.forge.offers()[0]!;
     expect(game.forge.sellOre(offer.id)).toMatchObject({ ok: false, reason: 'missing' });
     expect(game.forge.offers()).toHaveLength(BALANCE.ore.stock);
-    expect(validateSave(JSON.parse(JSON.stringify(game.state)))).toBe(true);
+    expect(readSave(JSON.stringify(game.state))).toMatchObject({ ok: true, damaged: false });
   });
 });
 
@@ -554,7 +554,7 @@ describe('saves with metal in them', () => {
     expect(again.forge.lot(lots[4]!.id)!.smelt.ms).toBeGreaterThan(0);
   });
 
-  it('refuses a save whose jewellery holds a gem that is not there', () => {
+  it('empties a gem slot whose gem is not there, and keeps the piece', () => {
     const { game, clock } = newGame(5);
     const gem = finishedGem(game, clock);
     game.state.crucible.gold = 900;
@@ -562,9 +562,12 @@ describe('saves with metal in them', () => {
     if (!r.ok) throw new Error('cast');
     game.forge.setBar(r.piece!.id, 0, gem.id, 'flush', 3);
     const save = JSON.parse(JSON.stringify(game.state));
-    expect(validateSave(save)).toBe(true);
+    expect(readSave(JSON.stringify(save))).toMatchObject({ ok: true, damaged: false, data: save });
     delete save.stones[gem.id];
-    expect(validateSave(save)).toBe(false);
+    const read = readSave(JSON.stringify(save));
+    if (!read.ok) throw new Error(read.reason);
+    expect(read.damaged).toBe(true);
+    expect(read.data.pieces[r.piece!.id]).toMatchObject({ item: 'ring', slots: [{ stoneId: null, style: null, bars: [] }] });
   });
 });
 

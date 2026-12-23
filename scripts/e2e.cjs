@@ -8,8 +8,9 @@
  * if your machine does not have it). Starts `vite preview` on E2E_PORT (default 4179)
  * unless E2E_URL points at a running server. Screenshots go to E2E_OUT (default
  * ./e2e-shots). E2E_DSF sets the device scale factor of the screenshots (default 1).
- * E2E_ONLY runs one part: desktop, mobile, reduced, next, phones, forge, forge-mobile
- * or forge-phones. Give each its own E2E_PORT and E2E_OUT to run several at once.
+ * E2E_ONLY runs one part: desktop, mobile, reduced, next, phones, low, saves, forge,
+ * forge-mobile, ores, ores-mobile, forge-phones or forge-low ("low" is a phone on its side).
+ * Give each its own E2E_PORT and E2E_OUT to run several at once.
  *
  * The page exposes window.facetfall = { game, app, probe }. The script reads game
  * state to check results and uses probe.classify only to choose where to aim; every
@@ -156,14 +157,15 @@ async function signCheck(page, shop, view) {
       steps: steps.map((e) => e.dataset.step),
       on: steps.filter((e) => e.getAttribute('aria-current')).map((e) => e.dataset.step),
       hangs: board.top - stage.top,
-      chains: [...document.querySelectorAll('.sign-chain')].map((e) => e.getBoundingClientRect()).filter((c) => c.top <= stage.top && c.bottom >= board.top - 4).length,
+      chains: [...document.querySelectorAll('.sign-chain')].map((e) => e.getBoundingClientRect()).filter((c) => c.height && c.top <= stage.top && c.bottom >= board.top - 4).length,
       inside: board.left >= 0 && board.right <= innerWidth,
       clear: box('.view').top - board.bottom,
       small: steps.filter((e) => e.getBoundingClientRect().width < 40 || e.getBoundingClientRect().height < 44).length,
     };
   });
   check(JSON.stringify(r.steps) === JSON.stringify(BENCHES[shop]) && r.on.join() === view, `the ${shop} sign shows its benches, ${view} lit (${r.steps.join(' ')})`);
-  check(r.chains === 2 && r.hangs > 0 && r.inside && r.clear >= -1 && !r.small, `the sign hangs from the ceiling on two chains (${JSON.stringify({ ...r, steps: undefined })})`);
+  const low = await page.evaluate(() => !!document.querySelector('.app.low')); // there it stands in the header strip
+  check((low ? r.chains === 0 : r.chains === 2 && r.hangs > 0) && r.inside && r.clear >= -1 && !r.small, `the sign hangs from the ceiling on two chains (${JSON.stringify({ ...r, steps: undefined })})`);
 }
 
 /** What just turned up has landed: from here on it is where it is measured. */
@@ -523,6 +525,8 @@ async function layoutCheck(page, what) {
     for (const el of document.querySelectorAll('.stage button, .stage canvas, .stage .bar, .stage .rows')) {
       if (el.closest('.rows') && !el.classList.contains('rows')) continue; // scrolls inside the list
       if (el.closest('dialog')) continue; // on top of everything: see dialogCheck
+      const shelf = el.closest('.low .grid-panel, .low .detail-panel'); // these scroll by themselves
+      if (shelf && shelf !== el && shelf.scrollHeight > shelf.clientHeight + 1 && shelf.scrollWidth <= shelf.clientWidth) continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       if (getComputedStyle(el).visibility === 'hidden') continue;
@@ -893,6 +897,8 @@ async function polish(page, input, id, { label, regressions }) {
   check(s.stage === 'finished' && s.disposition === 'pending', 'fully polished; awaiting keep or sell');
   const score = scoreOf(s);
   check(score === score0 - [0, 2, 6][regs], `polish costs only the regressions (${score0} → ${score})`);
+  const said = await page.locator('.toasts').textContent();
+  check((await S(page)).logbook[s.species][s.cut.shape] === score && /New in your logbook: .* \(1 \/ 400\)/.test(said), `the gem is in the logbook, and the player hears of it (${said})`);
   await page.waitForSelector('.finish-panel:not([hidden])');
   const finishText = await page.locator('.finish-panel').textContent();
   check(finishText.includes(String(score)) && finishText.includes(gradeOf(score)), `finish shows ${score} ${gradeOf(score)}`);
@@ -1104,7 +1110,7 @@ async function desktopRun(browser) {
   }
   section = 'desktop reset';
   await tapLocator(page, input, page.locator('.menu-btn'));
-  await page.waitForSelector('.menu:not([hidden])');
+  await page.waitForSelector('.menu[open]');
   await shot(page, `${label}-menu`);
   await tapLocator(page, input, page.locator('.menu button', { hasText: 'Reset save' }));
   const kept = Object.keys((await S(page)).stones).length;
@@ -1337,20 +1343,26 @@ async function nextRoughRun(page, input, label) {
   check(await perfectFacet(page, input, ids[2]), 'the next rough can be cut straight away');
 }
 
+const UPRIGHT = [[390, 664], [360, 640], [412, 732], [430, 932]];
+/** On its side. The lowest ones are what is left when the browser keeps its bars on screen. */
+const SIDEWAYS = [[932, 430], [844, 390], [667, 375], [740, 360], [844, 340], [667, 320], [740, 280]];
+
 /** First visits on phones of several sizes: tips beside the art, controls on screen, the whole cut grid in view. */
-async function phonesRun(browser) {
+async function phonesRun(browser, sizes) {
   await Promise.all(
-    [[390, 664], [360, 640], [412, 732], [430, 932]].map(async ([width, height]) => {
+    sizes.map(async ([width, height]) => {
       const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: DSF, hasTouch: true, isMobile: true });
       const page = await ctx.newPage();
       const name = `${width}x${height}`;
       const results = [];
-      const note = async (what, art) => {
+      const note = async (what, art, scrolls = false) => {
         await sleep(200);
         await atRest(page);
         await page.screenshot({ path: path.join(OUT, `phone-${name}-${what}.png`) });
         const wide = await page.evaluate(() => document.querySelector('.app').scrollWidth - innerWidth);
-        results.push(() => check(wide <= 0, `${name} ${what}: nothing sticks out sideways (${wide}px)`));
+        const down = await page.evaluate(() => ((v) => v.scrollHeight - v.clientHeight)(document.querySelector('.view')));
+        results.push(() => check(wide <= 0 && (scrolls || down <= 1), `${name} ${what}: nothing sticks out sideways or below (${wide}px, ${down}px)`));
+        if (!scrolls) await layoutCheck(page, `${name} ${what}`);
         if (art) await tipCheck(page, `${name} ${what}`, art);
       };
       section = 'phones';
@@ -1365,6 +1377,15 @@ async function phonesRun(browser) {
         app.go('smash');
       });
       await note('smash', '.stone-canvas');
+      await page.evaluate(() => {
+        const { game: g, app } = window.facetfall;
+        app.go('mine');
+        g.mineTap(performance.now() - 10500);
+        g.mineTap(performance.now() - 100);
+        app.refresh();
+      });
+      await page.locator('.extract').tap();
+      await note('mine-reward');
       const id = await makeRough(page);
       await page.evaluate((id) => {
         window.facetfall.game.setActive('cut', id);
@@ -1379,6 +1400,7 @@ async function phonesRun(browser) {
       const hb = await page.locator('.hold-btn').boundingBox();
       const stage = await page.locator('.stage').boundingBox();
       check(hb.y + hb.height <= stage.y + stage.height && hb.x >= 0 && hb.x + hb.width <= width, `${name}: the hold button is fully in view without scrolling`);
+      check(await perfectFacet(page, new Input(page, true, await ctx.newCDPSession(page)), id), `${name}: and it cuts a facet`);
       await page.evaluate((id) => {
         const { game: g, app } = window.facetfall;
         for (let i = 0; i < 12; i++) g.commitFacet(id, g.zoneFor(g.stone(id)).perfectStart);
@@ -1386,6 +1408,25 @@ async function phonesRun(browser) {
         app.go('polish');
       }, id);
       await note('polish', '.polish-canvas');
+      await page.evaluate((id) => {
+        const { game: g, app } = window.facetfall;
+        for (let pad = 0; pad < 3; pad++) {
+          g.selectPad(id, pad);
+          for (let i = 0; i < 1000 && !g.rub(id, 5).passDone; i++);
+        }
+        app.refresh();
+      }, id);
+      await note('polish-done');
+      await page.evaluate((id) => {
+        window.facetfall.game.keep(id);
+        window.facetfall.app.collectionTab = 'gems';
+        window.facetfall.app.go('collection');
+      }, id);
+      await note('collection-gems', null, height > width); // held upright, the smallest phones scroll here
+      await page.locator('.chip[data-tab="logbook"]').tap();
+      await note('logbook', null, height > width);
+      await page.evaluate(() => window.facetfall.app.go('market'));
+      await note('market');
       for (const r of results) r();
       await ctx.close();
     }),
@@ -1400,6 +1441,191 @@ async function nextRun(browser) {
   ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: DSF });
   page = await ctx.newPage();
   await nextRoughRun(page, new Input(page, false, null), 'mouse');
+  await ctx.close();
+}
+
+// ------------------------------------------------------------------ saves
+
+/** Buy the cheapest gem on the shelf through the rules, and return its id. */
+const buyGem = (page) =>
+  page.evaluate(() => {
+    const g = window.facetfall.game;
+    const s = g.stock().sort((a, b) => g.quote(a).buy - g.quote(b).buy)[0];
+    return g.buy(s.id).ok ? s.id : null;
+  });
+
+/** The settings menu, two tabs, storage that does not work, export and import, a damaged save, the logbook. */
+async function savesRun(browser) {
+  const errors = [];
+  const visit = async (ctx, hash = '') => {
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto(`${BASE}${hash}`);
+    await page.waitForFunction(() => !!window.facetfall);
+    return page;
+  };
+  const desk = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: DSF };
+  const open = async (page) => {
+    await page.locator('.menu-btn').first().click();
+    await page.waitForSelector('.menu[open]');
+    await atRest(page);
+  };
+  const isOpen = (page) => page.locator('.menu[open]').count();
+  const toasts = (page) => page.locator('.toasts').textContent();
+  const inMenu = (page, text) => page.locator('.menu button', { hasText: text });
+
+  section = 'menu';
+  let ctx = await browser.newContext(desk);
+  let page = await visit(ctx, '?reset#mine');
+  await open(page);
+  check(await page.evaluate(() => document.querySelector('.menu').contains(document.activeElement)), 'the keyboard is in the menu');
+  await page.keyboard.press('Escape');
+  check(!(await isOpen(page)) && (await page.evaluate(() => document.activeElement.className)) === 'menu-btn', 'Escape closes it, and gives the keyboard back to its button');
+  await open(page);
+  await page.locator('.menu-title').click();
+  check((await isOpen(page)) === 1, 'a press inside leaves it open');
+  await page.mouse.click(300, 500);
+  check(!(await isOpen(page)), 'a press next to it closes it');
+  check((await page.evaluate(() => window.facetfall.game.mining.readyAt())) === null, 'and does nothing else: the rock behind it was not hit');
+  await open(page);
+  await inMenu(page, 'Sound: on').click();
+  check((await isOpen(page)) === 1 && (await inMenu(page, 'Sound: off').count()) === 1, 'the sound button changes in place');
+  await inMenu(page, 'Reset save').click();
+  await inMenu(page, 'Yes, reset').click();
+  await open(page);
+  check((await S(page)).settings.sound === false && (await inMenu(page, 'Sound: off').count()) === 1, 'sound that was off is off after a reset, and the menu says so');
+  await page.keyboard.press('Escape');
+
+  section = 'two tabs';
+  const second = await visit(ctx, '#market');
+  await page.waitForSelector('.moved');
+  check(/open in another tab/i.test(await page.locator('.moved').textContent()), 'the first tab says that the game went on in the second');
+  await page.screenshot({ path: path.join(OUT, 'saves-moved.png') });
+  const gem = await buyGem(second);
+  await page.evaluate(() => {
+    window.facetfall.game.setSound(true);
+    window.facetfall.game.flush();
+  });
+  const saved = () => second.evaluate(() => JSON.parse(localStorage.getItem('facetfall.save')));
+  check((await saved()).stones[gem]?.owner === 'player', 'what the first tab still does cannot overwrite the second');
+  await page.locator('.moved .btn').click();
+  await page.waitForFunction(() => !!window.facetfall && !document.querySelector('.moved'));
+  check((await stoneOf(page, gem)).owner === 'player', '"Play here" brings the workshop back, with the gem bought in the other tab');
+  await second.waitForSelector('.moved');
+  check(true, 'and now the second tab stands still');
+
+  section = 'export and import';
+  await open(page);
+  const [file] = await Promise.all([page.waitForEvent('download'), inMenu(page, 'Export').click()]);
+  const at = path.join(OUT, 'export.json');
+  await file.saveAs(at);
+  const before = await S(page);
+  check(/^facetfall-\d{4}-\d\d-\d\d\.json$/.test(file.suggestedFilename()), `the save is handed over as a file (${file.suggestedFilename()})`);
+  check(JSON.stringify(JSON.parse(fs.readFileSync(at, 'utf8'))) === JSON.stringify(before), 'and the whole workshop is in it');
+  await page.screenshot({ path: path.join(OUT, 'saves-menu.png') });
+  await ctx.close();
+  ctx = await browser.newContext({ viewport: { width: 740, height: 360 }, deviceScaleFactor: DSF, hasTouch: true, isMobile: true });
+  page = await visit(ctx, '#market');
+  await open(page);
+  const pick = async (f) => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), inMenu(page, 'Import').click()]);
+    await chooser.setFiles(f);
+    await page.waitForSelector('.menu .confirm:not([hidden])');
+    return page.locator('.menu .confirm').textContent();
+  };
+  const start = JSON.stringify(await S(page));
+  check(/not a Facetfall save/.test(await pick({ name: 'photo.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') })), 'another file is turned down');
+  const asks = await pick(at);
+  check(asks.includes('1 gem,') && asks.includes(coinText(before.coins)), `before anything is replaced, it says what is in the file (${asks})`);
+  await page.screenshot({ path: path.join(OUT, 'saves-import.png') });
+  await page.locator('.menu .confirm button', { hasText: 'Cancel' }).click();
+  check(JSON.stringify(await S(page)) === start, 'cancel leaves everything as it was');
+  await pick(at);
+  await inMenu(page, 'Yes, replace').click();
+  const after = await S(page);
+  check(after.coins === before.coins && JSON.stringify(after.stones[gem]) === JSON.stringify(before.stones[gem]), 'the workshop came over to the other device');
+  await page.reload();
+  await page.waitForFunction(() => !!window.facetfall);
+  check((await S(page)).coins === before.coins, 'and is still there after a reload');
+  await ctx.close();
+
+  section = 'no storage';
+  ctx = await browser.newContext(desk);
+  await ctx.addInitScript(() => Object.defineProperty(window, 'localStorage', { get: () => { throw new DOMException('denied', 'SecurityError'); } }));
+  page = await visit(ctx, '#mine');
+  check(/not being saved: this browser blocks storage/.test(await toasts(page)), 'a browser that blocks storage: the player is told at once');
+  check((await page.locator('.menu-btn.alarm').count()) === 1, 'and the menu button keeps showing it');
+  await page.screenshot({ path: path.join(OUT, 'saves-blocked.png') });
+  await open(page);
+  check(/blocks storage/.test(await page.locator('.menu .warn').textContent()), 'the menu says it too, next to the way to export');
+  await ctx.close();
+
+  section = 'full storage';
+  ctx = await browser.newContext(desk);
+  await ctx.addInitScript(() => {
+    const real = Storage.prototype.setItem;
+    window.full = sessionStorage.getItem('full') === 'yes';
+    Storage.prototype.setItem = function (k, v) {
+      if (window.full && this === window.localStorage) throw new DOMException('full', 'QuotaExceededError');
+      real.call(this, k, v);
+    };
+  });
+  page = await visit(ctx, '#mine');
+  const first = await buyGem(page);
+  check(!!first && (await toasts(page)) === '', 'nothing to say while saving works');
+  await page.evaluate(() => (window.full = true));
+  await buyGem(page);
+  check(/not being saved: the storage of this browser is full/.test(await toasts(page)), 'a save that fails is not silent');
+  await page.evaluate(() => (window.full = false));
+  await page.waitForFunction(() => /Saving works again/.test(document.querySelector('.toasts').textContent), null, { timeout: 3000 });
+  check((await page.locator('.menu-btn.alarm').count()) === 0, 'it is tried again by itself, and the warning goes when it works');
+  await page.evaluate(() => sessionStorage.setItem('full', 'yes'));
+  await page.reload();
+  await page.waitForFunction(() => !!window.facetfall);
+  check((await stoneOf(page, first))?.owner === 'player', 'a full storage does not hide the save that is in it');
+  await ctx.close();
+
+  section = 'damaged save';
+  const bad = JSON.parse(JSON.stringify(before));
+  const broken = Object.keys(bad.stones).find((id) => id !== gem);
+  bad.stones[broken].species = 'kryptonite';
+  const text = JSON.stringify(bad);
+  ctx = await browser.newContext({ ...desk, storageState: { cookies: [], origins: [{ origin: new URL(BASE).origin, localStorage: [{ name: 'facetfall.save', value: text }] }] } });
+  page = await visit(ctx, '#mine');
+  const got = await S(page);
+  check(got.coins === bad.coins && got.stones[gem]?.owner === 'player' && !got.stones[broken], 'one damaged gem is left out, the rest is there');
+  check(/Part of your save was damaged/.test(await toasts(page)), `the player is told (${await toasts(page)})`);
+  check((await page.evaluate(() => localStorage.getItem('facetfall.save.corrupt'))) === text, 'the damaged save is kept');
+
+  section = 'logbook';
+  await page.evaluate(() => {
+    const { game: g, app } = window.facetfall;
+    g.state.logbook = { ruby: { round: 97, heart: 60 }, opal: { oval: 41 } };
+    app.go('collection');
+  });
+  await page.locator('.chip[data-tab="logbook"]').click();
+  check((await page.locator('.grid-head .count').textContent()) === '3 / 400', 'it counts every species in every cut');
+  check((await page.locator('.log-cut').count()) === CUT_COUNT && (await page.locator('.log-cut .slot-grade').count()) === 2, 'the page of a species shows its cuts, with a grade on the two that were made');
+  await page.locator('.log-cut[data-cut="heart"]').click();
+  check(/Heart: best score 60, grade C/.test(await page.locator('.cut-about').textContent()), `a cut tells its best score (${await page.locator('.cut-about').textContent()})`);
+  await page.locator('.log-cut[data-cut="pear"]').click();
+  check(/Pear: not made yet/.test(await page.locator('.cut-about').textContent()), 'and one that was never made says that');
+  await shot(page, 'logbook');
+  await page.locator('.grid .slot[aria-label^="Opal"]').click();
+  check(/Opal.*1 of 20 cuts/s.test(await page.locator('.log-page').textContent()), 'another species opens its own page');
+  await page.locator('.pager button').last().click();
+  check((await page.locator('.grid .slot:not(.empty)').count()) === 8, 'the other eight species are on the second page');
+  const rough = await makeRough(page);
+  await page.evaluate((id) => {
+    const { game: g, app } = window.facetfall;
+    g.state.logbook = { [g.stone(id).species]: { pear: 80 } };
+    g.setActive('cut', id);
+    app.go('cut');
+  }, rough);
+  await page.locator('.cut-choice').click();
+  check((await page.locator('.shape-card:has(.shape-tick)').evaluateAll((l) => l.map((e) => e.dataset.shape))).join() === 'pear', 'the list of cuts ticks the ones in the logbook');
+  await dialogCheck(page, 'desktop');
+  check(errors.length === 0, `no page errors ${errors.length ? JSON.stringify(errors) : ''}`);
   await ctx.close();
 }
 
@@ -2192,15 +2418,16 @@ async function forgeRun(browser, mobile, ores = false) {
 }
 
 /** Every bench on phones of several sizes: all of it on screen, first visit with its tip and after. */
-async function forgePhonesRun(browser) {
+async function forgePhonesRun(browser, sizes) {
   await Promise.all(
-    [[390, 664], [360, 640], [412, 732], [430, 932]].map(async ([width, height]) => {
+    sizes.map(async ([width, height]) => {
       const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: DSF, hasTouch: true, isMobile: true });
       const page = await ctx.newPage();
       const input = new Input(page, true, await ctx.newCDPSession(page));
       const name = `${width}x${height}`;
       const look = async (what, art, scrolls = false) => {
         await sleep(220);
+        await atRest(page);
         await page.screenshot({ path: path.join(OUT, `phone-${name}-${what}.png`) });
         section = 'forge phones';
         const r = await page.evaluate(() => {
@@ -2344,12 +2571,15 @@ async function forgePhonesRun(browser) {
     if (!ONLY || ONLY === 'mobile') await mobileRun(browser);
     if (!ONLY || ONLY === 'reduced') await reducedMotionRun(browser);
     if (!ONLY || ONLY === 'next') await nextRun(browser);
-    if (!ONLY || ONLY === 'phones') await phonesRun(browser);
+    if (!ONLY || ONLY === 'phones') await phonesRun(browser, UPRIGHT);
+    if (!ONLY || ONLY === 'low') await phonesRun(browser, SIDEWAYS);
+    if (!ONLY || ONLY === 'saves') await savesRun(browser);
     if (!ONLY || ONLY === 'forge') await forgeRun(browser, false);
     if (!ONLY || ONLY === 'forge-mobile') await forgeRun(browser, true);
     if (!ONLY || ONLY === 'ores') await forgeRun(browser, false, true);
     if (!ONLY || ONLY === 'ores-mobile') await forgeRun(browser, true, true);
-    if (!ONLY || ONLY === 'forge-phones') await forgePhonesRun(browser);
+    if (!ONLY || ONLY === 'forge-phones') await forgePhonesRun(browser, UPRIGHT);
+    if (!ONLY || ONLY === 'forge-low') await forgePhonesRun(browser, SIDEWAYS);
   } catch (e) {
     failures++;
     console.error(`  FAIL ${section}: ${e && e.stack ? e.stack : e}`);

@@ -7,7 +7,8 @@ import { facetGrade, facetOutcome, facetPenalty, facetZone, finishedMask, SHAPE_
 import { canRub, decodeCoverage, encodeCoverage, isComplete, newPolish, padOutcome, stampCoverage, type PadOutcome, type Pt } from './polish';
 import { buyPrice, sellPrice } from './market';
 import { Forge } from './forge';
-import { freshSave, loadSave, SAVE_KEY, writeSave, type StorageLike } from './save';
+import { logGem } from './logbook';
+import { freshSave, loadSave, MemoryStorage, TAB_KEY, writeSave, type StorageLike } from './save';
 import { SHAPES, SPECIES, type ActiveKey, type DamageStage, type FacetResult, type SaveData, type Shape, type Species, type Stone } from './types';
 
 export interface Clock {
@@ -18,11 +19,22 @@ export interface Clock {
 }
 
 export interface GameOptions {
-  storage: StorageLike;
+  /** Null where the browser blocks it: the game can be played, but nothing is kept. */
+  storage: StorageLike | null;
   clock: Clock;
   /** Seed for a brand-new save. Ignored when a save exists. */
   seed?: number;
+  /** Id of this browser tab. The tab that opened the workshop last is the only one that saves. */
+  tab?: string;
 }
+
+/**
+ * ok       every change is saved
+ * failed   the last save did not go through (storage full); it is tried again every second
+ * blocked  the browser gives the game no storage at all
+ * moved    another tab has opened the workshop: this one must not save over it any more
+ */
+export type SaveState = 'ok' | 'failed' | 'blocked' | 'moved';
 
 export type WorkView = 'smash' | 'cut' | 'polish';
 
@@ -35,6 +47,14 @@ export type StrikeResult =
   | Fail<'missing' | 'done'>;
 
 export type FacetCommit = { ok: true; facet: FacetResult; finished: boolean; stone: Stone } | Fail;
+
+export interface RubResult {
+  progressed: boolean;
+  passDone: boolean;
+  finished: boolean;
+  /** What a finished gem did for the logbook: a cut it did not have, or a better score. */
+  logged: 'new' | 'better' | null;
+}
 
 export type TradeResult = { ok: true; coins: number; stone: Stone } | Fail;
 
@@ -49,6 +69,8 @@ export class Game {
   readonly mining = new MiningWindow();
   readonly notice: string | null;
   private readonly storage: StorageLike;
+  private tab: string | null;
+  saveState: SaveState;
   readonly clock: Clock;
   /** Ore, metal and jewellery. */
   readonly forge: Forge;
@@ -57,9 +79,19 @@ export class Game {
   saves = 0;
 
   constructor(opts: GameOptions) {
-    this.storage = opts.storage;
+    this.storage = opts.storage ?? new MemoryStorage();
+    this.saveState = opts.storage ? 'ok' : 'blocked';
     this.clock = opts.clock;
-    const loaded = loadSave(opts.storage, opts.seed ?? 1);
+    this.tab = opts.tab ?? null;
+    // before the save is read: from here on no other tab can change it
+    if (this.tab !== null) {
+      try {
+        this.storage.setItem(TAB_KEY, this.tab);
+      } catch {
+        this.tab = null; // storage is full: there is no way to tell the tabs apart
+      }
+    }
+    const loaded = loadSave(this.storage, opts.seed ?? 1);
     this.state = loaded.data;
     this.notice = loaded.notice;
     this.forge = new Forge({
@@ -90,8 +122,27 @@ export class Game {
 
   /** Write the save now. Called after every committed change. */
   persist(): void {
-    this.dirty = false;
-    if (writeSave(this.storage, this.state)) this.saves++;
+    if (this.checkTab()) return;
+    const ok = writeSave(this.storage, this.state);
+    if (ok) this.saves++;
+    this.dirty = !ok; // the next flush tries again
+    if (this.saveState !== 'blocked') this.setSaveState(ok ? 'ok' : 'failed');
+  }
+
+  /** Has another tab opened the workshop since? Then this one is out of it for good. */
+  checkTab(): boolean {
+    if (this.saveState === 'moved') return true;
+    if (this.tab === null) return false;
+    const now = this.storage.getItem(TAB_KEY);
+    if (now === null || now === this.tab) return false;
+    this.setSaveState('moved');
+    return true;
+  }
+
+  private setSaveState(to: SaveState): void {
+    if (this.saveState === to) return;
+    this.saveState = to;
+    this.emit();
   }
 
   /** Mark cheap, frequent changes (rubbing, tap counters) for a flush soon. */
@@ -123,8 +174,13 @@ export class Game {
   }
 
   resetSave(seed: number): void {
-    this.storage.removeItem(SAVE_KEY);
-    this.state = freshSave(seed);
+    this.replaceSave(freshSave(seed));
+  }
+
+  /** Carry on from another save. The sound setting belongs to the device, so that one stays. */
+  replaceSave(data: SaveData): void {
+    data.settings = this.state.settings;
+    this.state = data;
     this.mining.clear();
     this.restock();
     this.forge.restockOre();
@@ -369,10 +425,10 @@ export class Game {
 
   /**
    * Add rubbed distance (gem widths, already filtered by RubTracker) to the active
-   * pass. Sample points mark visual coverage.
+   * pass. Sample points mark visual coverage. A finished gem goes in the logbook.
    */
-  rub(id: string, widths: number, samples: readonly Pt[] = []): { progressed: boolean; passDone: boolean; finished: boolean } {
-    const none = { progressed: false, passDone: false, finished: false };
+  rub(id: string, widths: number, samples: readonly Pt[] = []): RubResult {
+    const none: RubResult = { progressed: false, passDone: false, finished: false, logged: null };
     const stone = this.stone(id);
     if (!stone || stone.owner !== 'player' || (stone.stage !== 'cut' && stone.stage !== 'polishing')) return none;
     const p = stone.polish;
@@ -389,16 +445,18 @@ export class Game {
       p.passes += 1;
       p.progress = 0;
       p.coverage = '';
+      let logged: RubResult['logged'] = null;
       if (isComplete(p)) {
         stone.stage = 'finished';
         stone.disposition = 'pending';
+        logged = logGem(this.state.logbook, stone);
       }
       this.commit();
-      return { progressed: true, passDone: true, finished: stone.stage === 'finished' };
+      return { progressed: true, passDone: true, finished: stone.stage === 'finished', logged };
     }
     this.markDirty();
     this.emit();
-    return { progressed: true, passDone: false, finished: false };
+    return { ...none, progressed: true };
   }
 
   // ---------------------------------------------------------------- trade
@@ -428,10 +486,11 @@ export class Game {
     stone.disposition = null;
     stone.listedAt = this.clock.wall();
     stone.boughtFor = null;
+    stone.resold = true;
     this.state.coins += coins;
     this.state.stats.sold += 1;
     this.log('sell', stone.id, coins);
-    this.trimStock(stone.id);
+    this.restock(BALANCE.market.turnover);
     this.commit();
     return { ok: true, coins, stone };
   }
@@ -463,11 +522,19 @@ export class Game {
     if (this.state.ledger.length > 50) this.state.ledger.splice(0, this.state.ledger.length - 50);
   }
 
-  /** Keep a small merchant stock of finished gems. */
-  restock(): void {
-    const { stockMin, merchantScoreMin, merchantScoreMax } = BALANCE.market;
-    let have = this.stock().length;
-    while (have < stockMin + 2) {
+  /**
+   * Fill the merchant's shelf with gems of their own. The last few the player sold lie next to
+   * them, so they never take the place of new ones. `turnover` of the oldest make way first.
+   */
+  restock(turnover = 0): void {
+    const { stock, buyBack, merchantScoreMin, merchantScoreMax } = BALANCE.market;
+    const shelf = this.stock().sort((a, b) => (a.listedAt ?? 0) - (b.listedAt ?? 0) || a.serial - b.serial);
+    // a mined gem can only have come from the player, also in saves that do not say so
+    const own = (s: Stone) => s.resold === true || s.origin === 'mined';
+    const sold = shelf.filter(own);
+    const wares = shelf.filter((s) => !own(s));
+    for (const s of [...sold.slice(0, Math.max(0, sold.length - buyBack)), ...wares.splice(0, turnover)]) delete this.state.stones[s.id];
+    for (let have = wares.length; have < stock; have++) {
       const { id, serial } = this.newId('MK');
       const species = pickWeighted(() => this.random(), SPECIES, BALANCE.rarity);
       const shape = pick(() => this.random(), SHAPES);
@@ -502,19 +569,7 @@ export class Game {
         listedAt: this.clock.wall(),
         boughtFor: null,
       };
-      have++;
     }
-  }
-
-  /** Merchant shelf space is limited: oldest listings leave first (never the one just sold). */
-  private trimStock(keepId: string): void {
-    const stock = this.stock().filter((s) => s.id !== keepId);
-    const over = stock.length + 1 - BALANCE.market.stockMax;
-    if (over <= 0) return;
-    stock
-      .sort((a, b) => (a.listedAt ?? 0) - (b.listedAt ?? 0) || a.serial - b.serial)
-      .slice(0, over)
-      .forEach((s) => delete this.state.stones[s.id]);
   }
 
   setSound(on: boolean): void {

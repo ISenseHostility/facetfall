@@ -59,6 +59,7 @@ export class CutView implements View {
   private oy = 0;
   private wScale = 10;
   private mobile = false;
+  private low = false;
   private dirty = true;
   private lastKey = '';
 
@@ -137,6 +138,7 @@ export class CutView implements View {
   layout(l: Layout): void {
     this.pickerShown = !this.picker.hidden;
     this.mobile = l.mobile;
+    this.low = l.low;
     this.tip.place(l.mobile, this.el, this.workWrap);
     this.wW = l.mobile ? 36 : 44;
     this.wH = 32;
@@ -145,10 +147,11 @@ export class CutView implements View {
     this.work.width = this.wW;
     this.work.height = this.wH;
     this.wctx = ctx2d(this.work);
-    const availW = l.stageW - (l.mobile ? 8 : 80);
-    const availH = l.stageH - (l.mobile ? 330 : 330);
+    const availW = l.artW - (l.mobile ? 8 : 80);
+    const availH = l.stageH - (l.low ? 16 : 330);
     this.applyScale(Math.max(3, Math.min(14, artScale(Math.min(availW / this.wW, availH / this.wH), l.mobile))));
-    this.bar.layout(BALANCE.cut.steps, l.mobile || l.stageW < 760 ? 3 : 5, l.stageW - 12);
+    if (l.low) this.bar.layoutLow(BALANCE.cut.steps, l.stageW - l.artW - 24);
+    else this.bar.layout(BALANCE.cut.steps, l.mobile || l.stageW < 760 ? 3 : 5, l.stageW - 12);
     this.dirty = true;
     this.placeGuide();
   }
@@ -162,7 +165,14 @@ export class CutView implements View {
 
   shrink(): boolean {
     if (this.wScale <= 3) return false;
-    if (!this.mobile) {
+    if (this.low) {
+      // same here, with everything you touch beside it
+      const side = [...this.bench.children].reduce((sum, e) => {
+        const height = e === this.workWrap ? 0 : e.getBoundingClientRect().height;
+        return height ? sum + height + 4 : sum;
+      }, 0);
+      if (this.work.getBoundingClientRect().height <= side) return false;
+    } else if (!this.mobile) {
       // the workpiece sits beside the picker and score: once it is no taller than
       // they are, a smaller workpiece no longer makes the bench any shorter
       const side = this.picker.getBoundingClientRect().height + this.bench.querySelector('.cut-info')!.getBoundingClientRect().height;
@@ -381,7 +391,7 @@ export class CutView implements View {
   private openPicker(): void {
     const s = this.stone();
     if (!s || s.cut.facets.length > 0 || this.anim || this.hold.phase !== 'idle') return;
-    this.dialog.open(s.species, s.cut.shape, (sh) => this.choose(s, sh));
+    this.dialog.open(s.species, s.cut.shape, this.app.game.state.logbook, (sh) => this.choose(s, sh));
   }
 
   private choose(s: Stone, sh: Shape): void {
