@@ -391,7 +391,7 @@ export class CutView implements View {
   private openPicker(): void {
     const s = this.stone();
     if (!s || s.cut.facets.length > 0 || this.anim || this.hold.phase !== 'idle') return;
-    this.dialog.open(s.species, s.cut.shape, this.app.game.state.logbook, (sh) => this.choose(s, sh));
+    this.dialog.open(s.species, s.cut.shape, this.app.game.state.logbook, this.app.game.guild.cutsFor(s), (sh) => this.choose(s, sh));
   }
 
   private choose(s: Stone, sh: Shape): void {

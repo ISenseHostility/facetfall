@@ -1,4 +1,5 @@
 import type { Game, SaveState } from '../core/game';
+import { RANKS } from '../core/guild';
 import { countLogged } from '../core/logbook';
 import { readSave, TAB_KEY } from '../core/save';
 import type { SaveData } from '../core/types';
@@ -100,8 +101,9 @@ export class App {
   private coinsEl: HTMLElement;
   private titleEl: HTMLElement;
   private badges = new Map<NavId, HTMLElement[]>();
-  /** Which list the market and the collection open with. */
+  /** Which list the market, the guild and the collection open with. */
   marketTab: 'gems' | 'ore' | 'sell' = 'gems';
+  guildTab: 'orders' | 'upgrades' | 'ranks' = 'orders';
   collectionTab: 'gems' | 'jewellery' | 'ingots' | 'ores' | 'logbook' = 'gems';
   private lastBench: Record<WorkshopId, BenchId> = { lapidary: 'smash', forge: 'crush' };
   private signs: Record<WorkshopId, Sign>;
@@ -300,6 +302,7 @@ export class App {
     const counts: Partial<Record<NavId, number>> = {
       lapidary: WORKSHOPS.lapidary.reduce((n, id) => n + waiting[id], 0),
       forge: g.forge.lots().length,
+      guild: g.guild.waiting(),
     };
     for (const [id, els] of this.badges) for (const el of els) setBadge(el, counts[id] ?? 0);
     this.active?.render();
@@ -409,12 +412,13 @@ export class App {
     /** Another save is on now: begin at the front door. */
     const startOver = (text: string) => {
       this.lastBench = { lapidary: 'smash', forge: 'crush' };
+      this.guildTab = 'orders';
       this.closeMenu();
       this.go('mine');
       this.toast(text, 'good');
     };
     const reset = () =>
-      say('Erase every stone, gem, metal, coin and your logbook, and start over?', {
+      say('Erase every stone, gem, metal and coin, your rank, your tools and your logbook, and start over?', {
         label: 'Yes, reset',
         act: () => {
           g.resetSave(Math.floor(Math.random() * 2 ** 31));
@@ -449,7 +453,7 @@ export class App {
       h(
         'p',
         { class: 'menu-stats' },
-        `Stones mined: ${g.state.stats.extracted} · Ores smelted: ${g.state.stats.smelted} · Cast: ${g.state.stats.cast} · Sold: ${g.state.stats.sold} · Bought: ${g.state.stats.bought}`,
+        `Stones mined: ${g.state.stats.extracted} · Ores smelted: ${g.state.stats.smelted} · Cast: ${g.state.stats.cast} · Sold: ${g.state.stats.sold} · Bought: ${g.state.stats.bought} · Orders filled: ${g.state.guild.filled}`,
       ),
       sound,
       button('Show tips again', {
@@ -484,6 +488,7 @@ const NOT_SAVED: Record<'failed' | 'blocked', string> = {
 function saveSummary(d: SaveData): string {
   const n = (count: number, one: string, many = `${one}s`) => `${fmt(count)} ${count === 1 ? one : many}`;
   return [
+    `the rank of ${RANKS[d.guild.rank]!.toLowerCase()}`,
     n(d.coins, 'coin'),
     n(Object.values(d.stones).filter((s) => s.owner === 'player').length, 'gem'),
     `${n(Object.keys(d.pieces).length, 'piece')} of jewellery`,

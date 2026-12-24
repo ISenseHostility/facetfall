@@ -14,6 +14,7 @@ and generates the extra states the game needs, with the handoff generators
   src/generated/masks.ts          alpha masks + geometry shared with the rules
   signs.py                        the hanging sign with a workshop's steps, and the lapidary icon
   metals.py                       everything for the forge: ore, castings, tools, scenes, src/generated/metals.ts
+  guild.py                        the guild's hall and icons, and the wall in the colours of the deeper shafts
 
 Run from the repository root:  python3 art-src/facetfall_assets.py
 Needs numpy + Pillow. Output is committed, so the game itself needs no Python.
@@ -29,6 +30,7 @@ import crystals as X
 import gemcuts as G
 import metals as M
 import signs as N
+import guild as D
 
 ROOT = os.path.dirname(HERE)
 SRC = os.path.join(ROOT, 'design', 'gem-game-design', 'assets')
@@ -299,9 +301,10 @@ def main():
     parts.append(f'/** 6 tones per species, darkest first (the first four from items.py GEMS). */\nexport const GEM_PALETTES: Record<string, string[]> = {{ {pals} }};\n')
     with open(MASKS_TS, 'w') as fh: fh.write('\n'.join(parts))
     print('wrote', len(out), 'generated PNGs,', len(COPY), 'copied, masks ->', os.path.relpath(MASKS_TS, ROOT))
-    # 7) signs and the forge
+    # 7) signs, the forge and the guild
     N.build()
     M.build()
+    D.build()
 
 
 def outline_mask(m):

@@ -121,9 +121,14 @@ export function zoneIn(spec: BarSpec, ...hash: number[]): Zone {
   return { start, perfectStart: start + okaySteps, end: start + zoneSteps - 1 };
 }
 
+/** The same bar with a wider green, for whoever has the tool for it. */
+export function widen(spec: BarSpec, extra: number): BarSpec {
+  return extra ? { ...spec, zoneSteps: spec.zoneSteps + extra } : spec;
+}
+
 /** Scoring zone for facet number `facetNo` (0-based) of a stone. */
-export function facetZone(seed: number, facetNo: number): Zone {
-  return zoneIn(BALANCE.cut, seed, facetNo, 0xc07);
+export function facetZone(seed: number, facetNo: number, extra = 0): Zone {
+  return zoneIn(widen(BALANCE.cut, extra), seed, facetNo, 0xc07);
 }
 
 export function stepGrade(step: number, zone: Zone): FacetGrade {

@@ -1,5 +1,5 @@
 import { BALANCE } from '../../core/balance';
-import { heatOf, heatStep, heatZone, smeltLoss } from '../../core/furnace';
+import { heatStep, smeltLoss } from '../../core/furnace';
 import { cm3, METAL_INFO, metalLeft } from '../../core/metal';
 import type { Metal, OreLot } from '../../core/types';
 import type { App, Layout } from '../app';
@@ -150,9 +150,9 @@ export class SmeltView extends OreBench {
   protected draw(lot: OreLot, now: number): void {
     const s = lot.smelt;
     const done = lot === this.finished;
-    const zone = heatZone(lot.metal);
+    const zone = this.app.game.forge.heatZone(lot);
     this.bar.draw((k) => (k < zone.start ? 'cold' : k > zone.end ? 'rough' : 'perfect'), heatStep(s.temp), this.running);
-    const how = heatOf(lot.metal, s.temp);
+    const how = this.app.game.forge.heat(lot);
     const word = !s.lit && how === 'cold' ? 'Heating up' : how === 'cold' ? 'Too cold' : how === 'hot' ? 'Too hot' : 'Just right';
     setText(this.heat, `${word} · ${Math.round((s.temp * BALANCE.smelt.maxCelsius) / 10) * 10} °C`);
     this.heat.className = `heat-word outlined ${how}`;

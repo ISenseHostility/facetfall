@@ -9,7 +9,8 @@
  * unless E2E_URL points at a running server. Screenshots go to E2E_OUT (default
  * ./e2e-shots). E2E_DSF sets the device scale factor of the screenshots (default 1).
  * E2E_ONLY runs one part: desktop, mobile, reduced, next, phones, low, saves, forge,
- * forge-mobile, ores, ores-mobile, forge-phones or forge-low ("low" is a phone on its side).
+ * forge-mobile, ores, ores-mobile, forge-phones, forge-low, guild or guild-mobile ("low" is
+ * a phone on its side).
  * Give each its own E2E_PORT and E2E_OUT to run several at once.
  *
  * The page exposes window.facetfall = { game, app, probe }. The script reads game
@@ -1059,8 +1060,9 @@ async function desktopRun(browser) {
 
   // the same price everywhere, one credit
   section = 'desktop sale';
-  const finishSell = await page.locator('.finish-panel button', { hasText: 'Sell' }).textContent();
-  check(finishSell.includes(coinText(1245)), `finish panel offers ${finishSell.trim()}`);
+  // the first client at the guild takes any gem, so there are three ways to go, under the value
+  const ways = (await page.locator('.finish-panel button').allTextContents()).map((t) => t.trim());
+  check(ways.join() === 'Deliver,Keep,Sell', `finish panel offers ${ways.join(', ')}`);
   check((await page.locator('.finish-panel').textContent()).includes('Value') && (await page.locator('.finish-panel .bd-row.total').last().textContent()).includes(coinText(1245)), 'finish card value 1245');
   await go(page, input, 'market', false);
   await tapLocator(page, input, page.locator('.chip[data-tab="sell"]'));
@@ -1235,7 +1237,7 @@ async function mobileRun(browser) {
   const detail = await page.locator('.detail-panel').textContent();
   const sp = sellPrice(st.stones[id].species, score);
   check(detail.includes(coinText(sp)) && detail.includes(String(st.stones[id].maxScore)), `collection detail shows value ${sp} and mining potential`);
-  check(/mined/i.test(detail), 'collection marks the origin');
+  check(/Wanted: \+/.test(detail), 'and that somebody at the guild wants it');
   await shot(page, `${label}-collection`);
   await go(page, input, 'market', true);
   await tapLocator(page, input, page.locator('.chip[data-tab="sell"]'));
@@ -1392,7 +1394,15 @@ async function phonesRun(browser, sizes) {
         window.facetfall.app.go('cut');
       }, id);
       await note('cut-pick');
+      // clients who want this gem in a cut of the first, the middle and the last row
+      await page.evaluate((id) => {
+        const { game: g, app } = window.facetfall;
+        const of = g.stone(id).species;
+        g.state.guild.orders = ['round', 'pear', 'octagon'].map((shape, client) => ({ id: `OD-90${client}`, client, want: { item: null, metal: null, gems: [{ of, shape, min: 40 }] }, stars: 2, bonus: 1250 }));
+        app.refresh();
+      }, id);
       await page.locator('.cut-choice').tap();
+      check((await page.locator('.shape-note.want').count()) === 3, `${name}: the cuts that are asked for say so`);
       await dialogCheck(page, name);
       await page.screenshot({ path: path.join(OUT, `phone-${name}-cut-dialog.png`) });
       await page.locator('.shape-card[data-shape="round"]').tap();
@@ -1427,6 +1437,46 @@ async function phonesRun(browser, sizes) {
       await note('logbook', null, height > width);
       await page.evaluate(() => window.facetfall.app.go('market'));
       await note('market');
+      // the guild: every list, a promotion, and the way to another shaft
+      await page.evaluate(() => {
+        const { game: g, app } = window.facetfall;
+        Object.assign(g.state, { coins: 99999 });
+        Object.assign(g.state.guild, { rank: 1, stars: 7 });
+        for (const s of ['ember']) g.guild.buyShaft(s);
+        app.go('guild');
+      });
+      await note('guild-orders');
+      for (const tab of ['upgrades', 'ranks']) {
+        await page.locator(`.chip[data-tab="${tab}"]`).tap();
+        await note(`guild-${tab}`);
+      }
+      await page.evaluate(() => {
+        const { game: g, app } = window.facetfall;
+        Object.assign(g.state.guild, { rank: 0, stars: 5 });
+        app.guildTab = 'orders';
+        app.refresh();
+      });
+      await page.locator('.show-master').scrollIntoViewIfNeeded();
+      await page.locator('.show-master').tap();
+      await page.waitForSelector('.promotion[open]');
+      await note('guild-promotion');
+      const news = await page.evaluate(() => {
+        const d = document.querySelector('.promotion');
+        const r = d.getBoundingClientRect();
+        return { inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, scroll: d.scrollHeight - d.clientHeight };
+      });
+      check(news.inside && news.scroll <= 1, `${name}: the news of a new rank is on screen as a whole (${JSON.stringify(news)})`);
+      await page.locator('.promotion .btn-gold').tap();
+      await page.evaluate(() => {
+        const { game: g, app } = window.facetfall;
+        g.state.shafts = ['hill', 'ember', 'gallery', 'fern', 'star'];
+        app.go('mine');
+      });
+      await note('mine-shafts');
+      await page.locator('.shaft-btn').tap();
+      await page.waitForSelector('.shaft-dialog[open]');
+      await pickDialogCheck(page, `${name} shafts`, 5);
+      await page.screenshot({ path: path.join(OUT, `phone-${name}-shaft-dialog.png`) });
       for (const r of results) r();
       await ctx.close();
     }),
@@ -2561,6 +2611,164 @@ async function forgePhonesRun(browser, sizes) {
   );
 }
 
+// ------------------------------------------------------------------ the guild
+
+/** Orders, tools, a promotion and a new shaft, with every press a real one. */
+async function guildRun(browser, mobile) {
+  const label = `guild${mobile ? ' phone' : ''}`;
+  const ctx = await browser.newContext(mobile ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: DSF, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 800 }, deviceScaleFactor: DSF });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(10_000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const input = new Input(page, mobile, mobile ? await ctx.newCDPSession(page) : null);
+  const reload = async () => {
+    await page.reload();
+    await page.waitForFunction(() => !!window.facetfall);
+    await sleep(200);
+  };
+  const twice = async (locator) => {
+    await locator.scrollIntoViewIfNeeded();
+    await atRest(page);
+    const c = at(await locator.boundingBox(), 0.5, 0.5);
+    await input.tap(c.x, c.y);
+    await input.tap(c.x, c.y);
+    await sleep(200);
+  };
+  const row = (o) => page.locator(`.rows .row[data-id="${o.id}"]`);
+  const badge = () => page.locator(`${mobile ? '.tabbar' : '.tabs'} .tab[data-view="guild"] .badge`).evaluate((b) => (b.hidden || !b.offsetWidth ? '' : b.textContent));
+  await page.goto(`${BASE}?reset#mine`);
+  await page.waitForFunction(() => !!window.facetfall);
+  await sleep(300);
+
+  section = `${label} orders`;
+  check((await page.locator('.shaft-btn').isVisible()) === false, 'with one shaft there is nothing to choose in the mine');
+  await go(page, input, 'guild', mobile);
+  let st = await S(page);
+  check(st.guild.orders.length === 3 && (await page.locator('.rows .row[data-id]').count()) === 3, 'three clients are waiting');
+  check((await page.locator('.rows .deliver:not([disabled])').count()) === 0 && (await page.locator('.show-master').isDisabled()), 'with nothing made there is nothing to deliver or to show');
+  check((await badge()) === '', 'and no number on the tab');
+  await shot(page, `${label}-start`);
+
+  // passing on somebody: the place is free until there is a new stone
+  const gone = st.guild.orders[1];
+  await twice(row(gone).locator('.pass-order'));
+  st = await S(page);
+  check(st.guild.orders.length === 2 && !st.guild.orders.some((o) => o.id === gone.id), 'a double press on Pass sends one client away');
+  const gems = await makeGems(page, 2);
+  await sleep(300);
+  st = await S(page);
+  check(st.guild.orders.length === 3, 'somebody else came in after the next stone');
+
+  // delivering: two gems fit, so there is a choice
+  const first = st.guild.orders[0];
+  check(Number(await badge()) >= 1, 'the tab says that an order can be filled');
+  check(/\(2\)/.test(await row(first).locator('.deliver').textContent()), 'the button says how many gems would do');
+  await tapLocator(page, input, row(first).locator('.deliver'));
+  await page.waitForSelector('.thing-dialog[open]');
+  await pickDialogCheck(page, label, 2);
+  await shot(page, `${label}-choose`);
+  const pays = sellPrice(st.stones[gems[0]].species, scoreOf(st.stones[gems[0]])) + first.bonus;
+  check((await page.locator(`.shape-card[data-thing="${gems[0]}"]`).textContent()).includes(coinText(pays)), `the card says what it pays (${pays})`);
+  await twice(page.locator(`.shape-card[data-thing="${gems[0]}"]`));
+  let st2 = await S(page);
+  check(st2.coins === st.coins + pays && !st2.stones[gems[0]] && !!st2.stones[gems[1]], `one gem delivered, once (${st.coins} → ${st2.coins})`);
+  check(st2.guild.stars === first.stars && st2.guild.filled === 1 && st2.guild.orders.length === 3 && !st2.guild.orders.some((o) => o.id === first.id), 'it brings its star, and a new client');
+  await reload();
+  let st3 = await S(page);
+  check(JSON.stringify([st3.coins, st3.guild]) === JSON.stringify([st2.coins, st2.guild]), 'orders and stars survive a reload');
+
+  section = `${label} upgrades`;
+  await page.evaluate(() => (window.facetfall.game.state.coins = 1000));
+  await tapLocator(page, input, page.locator('.chip[data-tab="upgrades"]'));
+  await sleep(100);
+  await shot(page, `${label}-upgrades`);
+  check(await page.locator('[data-shaft="ember"] .buy-upgrade').isDisabled(), 'an apprentice cannot open a shaft, coins or not');
+  const pick = page.locator('[data-tool="pick"]');
+  await twice(pick.locator('.buy-upgrade'));
+  st = await S(page);
+  check(st.tools.pick === 1 && st.coins === 800, `a double press buys one pickaxe (level ${st.tools.pick}, ${st.coins} coins left)`);
+  check((await pick.locator('.level.on').count()) === 1 && (await pick.locator('.buy-upgrade').isDisabled()), 'the next level waits for a higher rank');
+
+  section = `${label} promotion`;
+  await page.evaluate(() => (window.facetfall.game.state.guild.stars = 5));
+  await tapLocator(page, input, page.locator('.chip[data-tab="orders"]'));
+  await sleep(100);
+  st = await S(page);
+  await twice(page.locator('.show-master'));
+  await page.waitForSelector('.promotion[open]');
+  st2 = await S(page);
+  const worth = sellPrice(st.stones[gems[1]].species, scoreOf(st.stones[gems[1]]));
+  check(st2.guild.rank === 1 && st2.coins === st.coins + worth + 300 && !st2.stones[gems[1]], `the masterpiece goes to the hall for its price and the prize (${st.coins} → ${st2.coins})`);
+  check(/Artisan/i.test(await page.locator('.promotion h2').textContent()), 'and the news says what you are now');
+  await shot(page, `${label}-promotion`);
+  await tapLocator(page, input, page.locator('.promotion .btn-dark'));
+  await sleep(100);
+  check((await page.locator('.promotion[open]').count()) === 0 && (await page.locator('.chip.active[data-tab="upgrades"]').count()) === 1, 'from there it is one press to the upgrades');
+
+  section = `${label} shafts`;
+  await page.evaluate(() => (window.facetfall.game.state.coins = 5000));
+  await page.evaluate(() => window.facetfall.app.refresh());
+  await twice(page.locator('[data-shaft="ember"] .buy-upgrade'));
+  st = await S(page);
+  check(st.shafts.join() === 'hill,ember' && st.shaft === 'ember' && st.coins === 4400, `the ember shaft is open, paid once (${st.coins} left)`);
+  await sleep(500);
+  await tapLocator(page, input, page.locator('[data-shaft="ember"] .trade-btn'));
+  await page.waitForFunction(() => window.facetfall.app.current === 'mine');
+  await sleep(200);
+  check(/Ember shaft/i.test(await page.locator('.shaft-btn').textContent()), 'the mine says where you dig');
+  await shot(page, `${label}-ember`);
+  await page.evaluate(() => {
+    const g = window.facetfall.game;
+    const t = performance.now();
+    g.mineTap(t - 9000);
+    for (let i = 0; i < 30; i++) g.mineTap(t - 100);
+    window.facetfall.app.refresh();
+  });
+  await sleep(200);
+  check((await page.locator('.shaft-btn').isVisible()) === false, 'there is no changing shafts halfway');
+  await page.waitForFunction(() => !document.querySelector('.extract').disabled);
+  await tapLocator(page, input, page.locator('.extract'));
+  await page.waitForSelector('.reward:not([hidden])');
+  await tapLocator(page, input, page.locator('.reward button', { hasText: 'Mine again' }));
+  await page.waitForSelector('.shaft-btn', { state: 'visible' });
+  await tapLocator(page, input, page.locator('.shaft-btn'));
+  await page.waitForSelector('.shaft-dialog[open]');
+  await pickDialogCheck(page, `${label} shafts`, 2);
+  await tapLocator(page, input, page.locator('.shape-card[data-shaft="hill"]'));
+  await sleep(200);
+  check((await S(page)).shaft === 'hill' && /Hillside/i.test(await page.locator('.shaft-btn').textContent()), 'back to the hillside');
+  st = await S(page);
+  await reload();
+  st3 = await S(page);
+  check(JSON.stringify([st3.shafts, st3.shaft, st3.tools, st3.guild, st3.coins]) === JSON.stringify([st.shafts, st.shaft, st.tools, st.guild, st.coins]), 'rank, tools and shafts survive a reload');
+
+  section = `${label} hints`;
+  // a gem that somebody wants says so on the finish panel, and can go from there
+  const [gem] = await makeGems(page, 1);
+  await page.evaluate((id) => {
+    const { game: g, app } = window.facetfall;
+    const s = g.state.stones[id];
+    s.disposition = 'pending';
+    g.state.guild.orders = [{ id: 'OD-900', client: 0, want: { item: null, metal: null, gems: [{ of: s.species, shape: s.cut.shape, min: 40 }] }, stars: 2, bonus: 77 }];
+    g.setActive('polish', id);
+    app.go('polish');
+    app.refresh();
+  }, gem);
+  await sleep(300);
+  check(/Wanted: \+77 ★★ from /.test(await page.locator('.finish-panel .wanted').textContent()), 'the finish panel says who wants the gem');
+  await shot(page, `${label}-finish`);
+  st = await S(page);
+  await twice(page.locator('.finish-panel .deliver'));
+  st2 = await S(page);
+  check(!st2.stones[gem] && st2.coins === st.coins + sellPrice(st.stones[gem].species, scoreOf(st.stones[gem])) + 77, `delivered from the bench, once (${st.coins} → ${st2.coins})`);
+
+  section = label;
+  check(errors.length === 0, `no page errors ${errors.length ? JSON.stringify(errors) : ''}`);
+  await ctx.close();
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const server = await startServer();
@@ -2580,6 +2788,8 @@ async function forgePhonesRun(browser, sizes) {
     if (!ONLY || ONLY === 'ores-mobile') await forgeRun(browser, true, true);
     if (!ONLY || ONLY === 'forge-phones') await forgePhonesRun(browser, UPRIGHT);
     if (!ONLY || ONLY === 'forge-low') await forgePhonesRun(browser, SIDEWAYS);
+    if (!ONLY || ONLY === 'guild') await guildRun(browser, false);
+    if (!ONLY || ONLY === 'guild-mobile') await guildRun(browser, true);
   } catch (e) {
     failures++;
     console.error(`  FAIL ${section}: ${e && e.stack ? e.stack : e}`);

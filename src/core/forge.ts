@@ -1,6 +1,6 @@
 import { BALANCE } from './balance';
 import { stepGrade, type FacetGrade } from './cut';
-import { heatOf, newSmelt, runFurnace, smeltDone, smeltLoss } from './furnace';
+import { heatOf, heatZone, newSmelt, runFurnace, smeltDone, smeltLoss } from './furnace';
 import { BOWL_MASK } from './grind';
 import { sellPrice } from './market';
 import { castingPrice, cm3, ITEM_INFO, METAL_INFO, metalContent, metalLeft, metalPrice, orePrice, oreSellPrice } from './metal';
@@ -10,6 +10,7 @@ import { scoreOf } from './score';
 import { newSlot, settingFactor, settingZone, slotDone, slotEmpty, slotOpen } from './setting';
 import { buildOre, classify, ORE_VARIANTS } from './shell';
 import { sieveDone, sieveLoss, type Shaken } from './sieve';
+import { toolOf } from './tools';
 import {
   ITEMS, METALS, METHODS, ORE_GRADES,
   type GemSlot, type Ingot, type Item, type Metal, type Method, type OreLot, type OreStage, type Piece, type SaveData, type SettingStyle, type Stone,
@@ -42,6 +43,8 @@ export interface ForgeHost {
   markDirty(): void;
   emit(): void;
   log(kind: 'sell' | 'buy', id: string, coins: number): void;
+  /** A lot has become metal. */
+  smelted(): void;
 }
 
 export type CrushResult = { ok: true; target: 'rock' | 'gravel' | 'empty'; patch: number; lost: number; finished: boolean; lot: OreLot } | Fail;
@@ -233,7 +236,7 @@ export class Forge {
       for (const s of samples) stampCoverage(bits, BOWL_MASK, s.x, s.y, brushRadius);
       g.coverage = encodeCoverage(bits);
     }
-    g.progress += widths;
+    g.progress += widths * toolOf(this.state, 'mill');
     if (g.progress + 1e-9 < passWidths) {
       this.host.markDirty();
       this.host.emit();
@@ -251,7 +254,7 @@ export class Forge {
   sift(id: string, shaken: Shaken): { finished: boolean } {
     const lot = this.onBench(id, 'sieve');
     if (!lot || (shaken.travel <= 0 && shaken.spill <= 0)) return { finished: false };
-    lot.sieve.progress += shaken.travel;
+    lot.sieve.progress += shaken.travel * toolOf(this.state, 'mill');
     lot.sieve.spill += shaken.spill;
     lot.lost.sieve = (lot.metalIn - lot.lost.crush) * sieveLoss(lot.sieve.spill);
     if (sieveDone(lot.sieve.progress)) {
@@ -284,7 +287,7 @@ export class Forge {
   blow(id: string, blowing: boolean, dtMs: number): { finished: boolean; got: number; lot: OreLot | null } {
     const lot = this.onBench(id, 'smelt');
     if (!lot || !(dtMs > 0)) return { finished: false, got: 0, lot };
-    runFurnace(lot.smelt, lot.metal, blowing, dtMs);
+    runFurnace(lot.smelt, lot.metal, blowing, dtMs, toolOf(this.state, 'lining'));
     const l = lot.lost;
     l.smelt = (lot.metalIn - l.crush - l.sieve - l.separate) * smeltLoss(lot.smelt);
     if (!smeltDone(lot.smelt)) {
@@ -299,12 +302,18 @@ export class Forge {
     // fresh ore reaches the market while the player is busy here
     for (const o of this.offers().slice(0, BALANCE.ore.turnover)) delete this.state.ores[o.id];
     this.restockOre();
+    this.host.smelted();
     this.host.commit();
     return { finished: true, got, lot };
   }
 
   heat(lot: OreLot) {
-    return heatOf(lot.metal, lot.smelt.temp);
+    return heatOf(lot.metal, lot.smelt.temp, toolOf(this.state, 'lining'));
+  }
+
+  /** The green of the furnace for this lot. */
+  heatZone(lot: OreLot) {
+    return heatZone(lot.metal, toolOf(this.state, 'lining'));
   }
 
   // ---------------------------------------------------------------- casting
@@ -362,6 +371,11 @@ export class Forge {
 
   // ---------------------------------------------------------------- setting
 
+  /** The zone of the next bar of a slot. */
+  zoneFor(piece: Piece, slotNo: number, style: SettingStyle) {
+    return settingZone(piece, slotNo, style, piece.slots[slotNo]!.bars.length, toolOf(this.state, 'loupe'));
+  }
+
   /**
    * One bar of a setting. The first bar locks the gem and the style into the slot;
    * after that `stoneId` and `style` are whatever was locked.
@@ -383,7 +397,7 @@ export class Forge {
     }
     const st = slot.style!;
     const s = Math.max(0, Math.min(BALANCE.set[st].steps - 1, Math.floor(step)));
-    const grade = stepGrade(s, settingZone(piece, slotNo, st, slot.bars.length));
+    const grade = stepGrade(s, this.zoneFor(piece, slotNo, st));
     slot.bars.push(grade);
     this.host.commit();
     return { ok: true, grade, slotDone: slotDone(slot), piece };

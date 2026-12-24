@@ -14,6 +14,8 @@ const STATIC = [
   'pad_400', 'pad_1000', 'pad_3000',
   'bg_mill', 'bg_furnace', 'bgm_mill', 'bgm_furnace',
   'i_book', 'i_forge', 'i_grind', 'i_sieve', 'i_separate', 'i_smelt', 'i_cast', 'i_set', 'm_pan', 'm_magnet', 'm_froth',
+  'bg_guild', 'bgm_guild', 'i_guild', 'star8', 'star8_off', 't_powder', 't_chisel', 't_wheel', 't_paste', 't_loupe', 't_board',
+  'wall_ember', 'wall_gallery', 'wall_fern', 'wall_star',
   'mortar', 'pestle', 'sieve', 'tray', 'pan', 'magnet', 'cell', 'furnace', 'bellows_0', 'bellows_1', 'crucible', 'mould',
 ] as const;
 

@@ -1,14 +1,18 @@
 import { BALANCE } from '../../core/balance';
 import { decodeMask, maskAt, toNative } from '../../core/masks';
 import { gradeOf } from '../../core/score';
+import { chanceIn, LODE_OF } from '../../core/shafts';
+import type { Shaft } from '../../core/types';
 import { WALL } from '../../generated/masks';
 import { artScale, artStep, type App, type Layout, type View } from '../app';
-import { ctx2d, img } from '../assets';
+import { assetUrl, ctx2d, img } from '../assets';
 import { stoneIcon } from '../art';
 import { clear, h, setText } from '../dom';
+import { PickDialog } from '../pickDialog';
 import { play } from '../sound';
 import { stoneName } from './names';
 import { TipCard } from '../tip';
+import { familyName, SHAFT_INFO } from '../wants';
 import { Bar, button, gradeClass, label, panel } from '../widgets';
 
 interface Impact {
@@ -19,7 +23,6 @@ interface Impact {
   dust: { x: number; y: number; vx: number; vy: number; c: string }[];
 }
 
-const DUST = ['#5e4c74', '#7a6178', '#a07e74', '#cfa577', '#3a2e55'];
 const PICK_TIP = { x: 26, y: 25 };
 
 export class MineView implements View {
@@ -45,6 +48,10 @@ export class MineView implements View {
   private found: HTMLElement;
   private trayRow = h('div', { class: 'status-row tray-row' });
   private meterLabel = label('');
+  private shaftName = h('span', null);
+  /** Another place to dig, once there is one. It is out of the way while the pick swings. */
+  private shaftBtn = h('button', { class: 'btn btn-dark shaft-btn', type: 'button', 'aria-haspopup': 'dialog', hidden: true }, this.shaftName, h('span', { class: 'choice-act' }, 'Change'));
+  private shafts = new PickDialog('Where to dig?', 'Open more shafts at the guild. The percentage is how many gems are of that colour.', 'shaft', 'shaft-dialog');
   private mobile = false;
   private margin = 12;
   private impacts: Impact[] = [];
@@ -60,10 +67,11 @@ export class MineView implements View {
       app,
       'mine',
       'Tap the rock fast',
-      `Only the last ${BALANCE.mining.windowMs / 1000} seconds of taps count. ${BALANCE.mining.fullMeterTaps} fill the meter.`,
+      `Only the last ${BALANCE.mining.windowMs / 1000} seconds of taps count. ${app.game.fullMeterTaps} fill the meter.`,
     );
     this.reward = h('div', { class: 'reward panel', hidden: true });
-    this.wallWrap = h('div', { class: 'wall-wrap' }, this.canvas, this.reward);
+    this.shaftBtn.addEventListener('click', () => this.pickShaft());
+    this.wallWrap = h('div', { class: 'wall-wrap' }, this.canvas, this.shaftBtn, this.reward);
     this.extractBtn = button('Extract', { kind: 'gold', cls: 'extract', onClick: () => this.extract() });
     this.smashBtn = button('Smash', { kind: 'gold', onClick: () => this.app.go('smash') });
     this.status = panel(
@@ -84,7 +92,7 @@ export class MineView implements View {
       this.foundText,
       this.smashBtn,
     );
-    this.el = h('section', { class: 'view view-mine' }, h('div', { class: 'mine-left' }, this.wallWrap, this.status), this.found, this.hint);
+    this.el = h('section', { class: 'view view-mine' }, h('div', { class: 'mine-left' }, this.wallWrap, this.status), this.found, this.hint, this.shafts.el);
   }
 
   mount(signal: AbortSignal): void {
@@ -100,6 +108,7 @@ export class MineView implements View {
     // Leaving Mine cancels an unclaimed attempt. Earned stones are already saved.
     this.app.game.cancelMining();
     this.impacts = [];
+    this.shafts.close();
   }
 
   interrupt(): void {
@@ -123,8 +132,6 @@ export class MineView implements View {
       this.found.hidden = false;
     }
     this.lastFoundKey = '';
-    const secs = BALANCE.mining.windowMs / 1000;
-    setText(this.meterLabel, l.mobile ? `Last ${secs} s` : `Last ${secs} s · full at ${BALANCE.mining.fullMeterTaps}`);
     const cw = WALL.w + this.margin * 2;
     const ch = WALL.h + this.margin * 2;
     this.canvas.width = cw;
@@ -182,6 +189,7 @@ export class MineView implements View {
         cracks.push([Math.round(cx), Math.round(cy)]);
       }
     }
+    const dusts = SHAFT_INFO[this.app.game.state.shaft].dust;
     const dust = this.app.reducedMotion
       ? []
       : Array.from({ length: 7 }, () => ({
@@ -189,7 +197,7 @@ export class MineView implements View {
           y,
           vx: (Math.random() - 0.5) * 40,
           vy: -15 - Math.random() * 30,
-          c: DUST[Math.floor(Math.random() * DUST.length)]!,
+          c: dusts[Math.floor(Math.random() * dusts.length)]!,
         }));
     this.impacts.push({ x, y, t0: now, cracks, dust });
     if (this.impacts.length > 12) this.impacts.shift();
@@ -207,8 +215,8 @@ export class MineView implements View {
     const s = r.stone;
     clear(this.reward);
     this.reward.append(
-      h('div', { class: 'reward-title label' }, `+1 ${stoneName(s)}`),
-      stoneIcon(s, 'sprite reward-icon'),
+      h('div', { class: 'reward-title label' }, r.second ? `+2 ${stoneName(s)}s` : `+1 ${stoneName(s)}`),
+      h('div', { class: 'reward-icons' }, stoneIcon(s, 'sprite reward-icon'), r.second && stoneIcon(r.second, 'sprite reward-icon')),
       h('div', { class: 'reward-line' }, `${r.live} live taps → ceiling `, h('b', { class: 'num' }, String(s.maxScore)), ' ', h('span', { class: gradeClass(gradeOf(s.maxScore)) }, gradeOf(s.maxScore))),
       h(
         'div',
@@ -226,8 +234,27 @@ export class MineView implements View {
     this.dirty = true;
   }
 
+  private pickShaft(): void {
+    const g = this.app.game;
+    this.shafts.open(
+      g.state.shafts.map((id) => {
+        const { name, icon } = SHAFT_INFO[id];
+        const lode = LODE_OF[id];
+        const share = lode ? `${Math.round(chanceIn(id, lode) * 100)}% ${familyName(lode)}` : 'A bit of all';
+        return { key: id, art: h('img', { src: assetUrl(icon), alt: '', class: 'sprite shape-icon' }), name, note: share, label: `${name}: ${share}`, sel: id === g.state.shaft };
+      }),
+      (id) => {
+        g.digIn(id as Shaft);
+        this.dirty = true;
+      },
+    );
+  }
+
   render(): void {
     const g = this.app.game;
+    const secs = BALANCE.mining.windowMs / 1000;
+    setText(this.meterLabel, this.mobile ? `Last ${secs} s` : `Last ${secs} s · full at ${g.fullMeterTaps}`);
+    setText(this.shaftName, SHAFT_INFO[g.state.shaft].name);
     const q = g.queue('smash');
     const key = q.map((s) => s.id + s.stage).join(',');
     if (key !== this.lastFoundKey) {
@@ -255,7 +282,7 @@ export class MineView implements View {
 
   frame(now: number): void {
     const g = this.app.game;
-    const snap = g.mining.snapshot(now);
+    const snap = g.miningNow(now);
     setText(this.live, String(snap.live));
     setText(this.ceiling, String(snap.ceiling));
     setText(this.grade, snap.grade);
@@ -276,6 +303,8 @@ export class MineView implements View {
         ? 'Keep tapping. Extract when your last 10 seconds look good.'
         : 'Tap the wall to dig. Tap fast: speed sets potential.';
     setText(this.hint, hint);
+    const still = g.state.shafts.length > 1 && !snap.started && this.reward.hidden;
+    if (this.shaftBtn.hidden === still) this.shaftBtn.hidden = !still;
     if (this.impacts.length || this.dirty) this.draw(now);
   }
 
@@ -283,7 +312,7 @@ export class MineView implements View {
     const ctx = this.ctx;
     const { width: w, height: hh } = this.canvas;
     ctx.clearRect(0, 0, w, hh);
-    ctx.drawImage(img('wallface'), this.margin, this.margin);
+    ctx.drawImage(img(SHAFT_INFO[this.app.game.state.shaft].wall), this.margin, this.margin);
     const pick = img('pick');
     this.impacts = this.impacts.filter((im) => now - im.t0 < 650);
     for (const im of this.impacts) {
@@ -321,5 +350,3 @@ export class MineView implements View {
     this.dirty = false;
   }
 }
-
-export const MINE_FULL = BALANCE.mining.fullMeterTaps;

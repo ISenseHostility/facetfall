@@ -12,9 +12,9 @@ export function gradeOf(score: number): Grade {
   return 'F';
 }
 
-/** Ceiling from live taps at the instant of extraction. */
-export function ceilingFromTaps(liveTaps: number): number {
-  const { fullMeterTaps, maxScore } = BALANCE.mining;
+/** Ceiling from live taps at the instant of extraction. A better pickaxe needs fewer for a full meter. */
+export function ceilingFromTaps(liveTaps: number, fullMeterTaps: number = BALANCE.mining.fullMeterTaps): number {
+  const { maxScore } = BALANCE.mining;
   if (liveTaps <= 0) return 0;
   return Math.min(maxScore, Math.round((maxScore * liveTaps) / fullMeterTaps));
 }

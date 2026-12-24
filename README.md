@@ -3,7 +3,8 @@
 A pixel-art gem workshop for the browser. Mine an unknown geode, smash its shell,
 cut it facet by facet, polish it through finer grits, then keep or sell that
 exact gem. Or set it: buy raw ore, work it down to pure metal at the forge, cast a
-ring or a crown and fix your gems in it.
+ring or a crown and fix your gems in it. Clients at the guild ask for particular pieces, and what
+they pay buys better tools and deeper shafts, on the way from apprentice to royal jeweller.
 
 **Speed sets potential. Care preserves it.** How fast you tap the wall sets a
 stone's ceiling (its `maxScore`). Every later mistake subtracts from it, and
@@ -49,7 +50,7 @@ Portainer has credentials for `registry.jarno.cc`.
 
 ## How to play
 
-Five tabs lead to the mine, two workshops, the market and your collection. A workshop has several
+Six tabs lead to the mine, two workshops, the market, the guild and your collection. A workshop has several
 benches, all on a wooden sign that hangs from the ceiling: Smash, Cut and Polish in the
 **Lapidary**, the seven steps from ore to jewellery in the **Forge**. The sign shows how much is
 waiting at each bench; tap one to go there. The tab itself takes you back to the bench you were at,
@@ -74,6 +75,7 @@ ignored until the first one is lifted, and pinch zoom is off.
 | **Polish** | Rub back and forth or in circles over the gem. Each pass needs about six gem widths of real movement. When a pass is done, pick the next finer pad yourself: 400 Coarse → 1000 Medium → 3000 Fine. Going back to a coarser pad resets all polish to dull and costs **−2, −4, −6…** for the 1st, 2nd, 3rd backward switch. | Press and drag on the gem |
 | **Forge** | Turn raw ore into metal and metal into jewellery, on seven benches. See [The forge](#the-forge). | |
 | **Market** | *Gems* and *Ore* are what the merchant offers, *Sell* is everything of yours that can go: gems, jewellery, ingots and ore. Every line shows what it is, its grade or volume and the exact price. The merchant always has six gems of their own, one of them new after each gem you sell, and next to them the last two you sold. | Tap |
+| **Guild** | Orders, upgrades and your rank. See [The guild](#the-guild). | Tap |
 | **Collection** | Your gems, jewellery, ingots and ores, 12 per page, with the details of each and a Sell button. From here you can also set gems in a piece, melt an ingot or take ore to the bench it is waiting at. | Tap |
 | **Logbook** | The book in the Collection: every species in every cut, 400 in all. A cut is written down when you finish a gem you mined yourself, with the best score you got for it. Cuts you have made carry a ✓ in the list of cuts. | Tap |
 
@@ -182,6 +184,57 @@ misses included.
 A finished piece shows the gem in its own cut, missed facets included. A flush gem has a rim of metal that
 follows its outline; prongs are four claws at its corners, and appear one by one as you bend them.
 
+## The guild
+
+The loop: **look at what is asked → make it → deliver → buy an upgrade → take on harder orders.**
+
+**Orders.** Three clients wait at a time. They ask for a colour of gem, a species, a cut, a piece of jewellery, or a mix of
+these, with a lowest grade. Delivering pays the market price plus the bonus on the order, and one to three stars. Loose gems
+have to be your own work: mined, cut and polished here. The gems in a piece may come from the merchant.
+A client you *Pass* on leaves for free, and somebody else comes in after your next stone, smelt or delivery. There are no
+deadlines. Any order can be done with the shafts you have open, and a full board always has an easy one on it.
+
+You do not have to remember what is asked: the cut list marks cuts a client *wants* in the gem on your bench, and the finish
+panel, the collection and the market say so when somebody is waiting for a gem. The first two have a *Deliver* button.
+
+**Ranks.** With enough stars you show the guild a masterpiece. The guild keeps it, pays its price and a prize, and you go up
+a rank. A higher rank brings better paid orders, and more to buy. Stars are counted in all, and never spent.
+
+| To become | Stars | Masterpiece | Prize | Opens |
+|---|---|---|---|---|
+| Artisan | 5 | any gem, B or better | 300 | Ember shaft, level 2 tools |
+| Jeweller | 14 | silver ring with a warm gem, B or better | 1,000 | Blue gallery |
+| Master | 28 | silver necklace with 3 blue gems, B or better | 3,000 | Fern hollow, level 3 tools |
+| Grand master | 48 | gold armband with 3 green or violet gems, A or better | 8,000 | Star vault |
+| Royal jeweller | 74 | gold crown with a ruby, a sapphire and a diamond, A or better | 25,000 | |
+
+**Shafts.** Three out of four gems from a shaft are of its colour. The rest is as on the hillside, where everybody starts.
+Once you have more than one, the button on the rock wall switches between them.
+
+| Shaft | Price | Gems |
+|---|---|---|
+| Ember shaft | 600 | warm: agate, citrine, garnet, topaz, ruby |
+| Blue gallery | 2,500 | blue: lapis lazuli, labradorite, turquoise, aquamarine, sapphire |
+| Fern hollow | 8,000 | green or violet: amethyst, peridot, tourmaline, tanzanite, emerald |
+| Star vault | 25,000 | pale: moonstone, opal, moissanite, diamond, pink diamond |
+
+**Tools** have three levels. Level 1 can be bought at once, level 2 from Artisan and level 3 from Master.
+
+| Tool | Without | Level 1, 2, 3 | Prices |
+|---|---|---|---|
+| Pickaxe: taps that fill the meter | 70 | 64, 58, 50 | 200, 1,200, 6,000 |
+| Blasting powder: chance of a second geode, as good as the first | 0% | 12%, 22%, 35% | 500, 2,500, 10,000 |
+| Fine chisel: points lost for hitting the gem | 5 | 4, 3, 2 | 150, 900, 4,500 |
+| Cutting wheel: extra green steps on the cutting bar | 0 | 1, 2, 3 | 300, 1,800, 8,000 |
+| Polishing paste: speed of polishing | 1× | 1.3×, 1.6×, 2× | 200, 1,000, 5,000 |
+| Water mill: speed of grinding and sieving | 1× | 1.3×, 1.7×, 2.2× | 250, 1,200, 6,000 |
+| Furnace lining: extra green on the furnace | 0 | 1, 2, 3 | 250, 1,200, 6,000 |
+| Loupe: extra green steps when setting gems | 0 | 1, 2, 3 | 400, 2,500, 12,000 |
+| Order board: orders at a time | 3 | 4, 5, 6 | 300, 1,500, 5,000 |
+
+Tools make the work faster and more forgiving. They never give points back, so the numbers under
+[How to play](#how-to-play) are those of a workshop without any.
+
 ## Balance settings
 
 Every tunable number is in [`src/core/balance.ts`](src/core/balance.ts):
@@ -198,18 +251,21 @@ Every tunable number is in [`src/core/balance.ts`](src/core/balance.ts):
 - `crush`, `grind`, `sieve`, `separate`: work per step, speed limits of the sieve, what mistakes cost
 - `smelt`: time, width of the green, how fast the furnace heats and cools, loss per second
 - `cast`, `set`: what jewellery adds to its metal, how long a pour takes; sweep, zone and price effect of both settings
+- `shafts`, `tools`: what each costs, from which rank it is sold, and what it does
+- `guild`: orders at a time, stars and prize per rank, how the bonus is worked out, and what clients ask for at each rank
 - `collection`: page size and capacity
 
 Grade bands are next to them in `GRADE_BANDS`. The rules read these values and
 the views only display them. Methods, melting points, volumes and gem slots are in
-[`src/core/metal.ts`](src/core/metal.ts).
+[`src/core/metal.ts`](src/core/metal.ts); the masterpieces are in [`src/core/orders.ts`](src/core/orders.ts).
 
 ## Saves
 
-- The save lives in `localStorage` under **`facetfall.save`** (versioned, currently `version: 3`; older saves load as they
-  are, and their logbook starts with the finished gems that are still in them).
+- The save lives in `localStorage` under **`facetfall.save`** (versioned, currently `version: 4`; older saves load as they
+  are. They start as an apprentice at the guild, and saves from before the logbook get one with the finished gems that are
+  still in them).
   It is written after every committed action (a stone extracted, a patch broken, a facet cut,
-  a pad changed, a lump crushed, a piece cast, a trade). Progress in between (polishing, grinding,
+  a pad changed, a lump crushed, a piece cast, a trade, an order). Progress in between (polishing, grinding,
   sieving, smelting) is written every second and when the page is hidden or closed.
 - **Export and import:** *≡ → Export* gives you the save as a file, *≡ → Import* puts it back, here or on another device.
   Browsers can delete a site's data (Safari after about a week without a visit), so export now and then.
@@ -260,6 +316,7 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
   icons and two backgrounds. Gravel, dust, molten metal and set gems,
   with the metal around them, are drawn by the game itself. Where a gem goes, and how big, is `SLOTS`.
 - `art-src/signs.py` draws the workshop sign (board, chain and hook) and the icons of the Lapidary tab and the logbook.
+- `art-src/guild.py` draws the guild hall, its tab, the stars and the tools, and recolours the wall face for the four shafts.
 - The script checks that every rough fits inside every shell and holds every cut, and that each
   cut's outline is the same for all species.
 - Regenerating is deterministic. Running it on this tree reproduces the committed files byte for byte.
@@ -270,7 +327,7 @@ npm run assets     # python3 -I art-src/facetfall_assets.py
 
 ```sh
 npm run typecheck  # strict TypeScript
-npm test           # Vitest: rules, saves, assets (161 tests)
+npm test           # Vitest: rules, saves, assets (185 tests)
 npm run build && npm run e2e   # browser play-through
 ```
 
@@ -296,6 +353,9 @@ npm run build && npm run e2e   # browser play-through
   sieve judges speed the same at any pointer rate; each metal's method; a player with ordinary
   reactions keeps the furnace in the green for every metal; volumes add up to the last mm³; both
   settings and how hard they are; old saves; the whole line from ore to a sold ring.
+- **Guild:** every order at every rank can be made with the shafts that are open, and is met by a thing made for it and not
+  by one a point short; delivering, passing and presenting pay once; the climb to the top rank; the odds in each shaft; what
+  every tool does and costs; damaged and older saves.
 - **Workshops:** which bench a tab opens; stones, ore and jewellery are called by name, and a sealed stone
   never gives away its species; a pour takes longer for more metal.
 - **Assets:** masks equal the PNG alpha (atlas cells included); ore masks match the forge art; every
@@ -308,7 +368,9 @@ npm run build && npm run e2e   # browser play-through
 - **Phone:** 390×844 with touch, including several fingers at once, a hold on the button itself,
   slide-off releases and one orange release (pear cut).
 - **Next rough:** cuts gems back to back without leaving the bench, by touch and by mouse.
-- **Phone sizes:** a first visit to every workbench on four screens from 360×640 to 430×932. The tips
+- **Guild:** on a desktop and on a phone: pass, deliver, buy a tool, show a masterpiece, open a shaft and dig there, and
+  deliver from the bench.
+- **Phone sizes:** a first visit to every workbench and the guild on four screens from 360×640 to 430×932. The tips
   cover nothing, the hold button is in view and the cut grid fits without scrolling.
 - **A phone on its side:** the same, and every bench of the forge, on seven screens from 740×280 to 932×430.
 - **Saves:** the menu by mouse and keyboard, two tabs, blocked and full storage, a save exported on a desktop and
@@ -333,7 +395,7 @@ Environment variables:
 | Variable | Effect |
 |---|---|
 | `E2E_URL` | Test an already running server instead of starting `vite preview` |
-| `E2E_ONLY` | Run one part only: `desktop`, `mobile`, `reduced`, `next`, `phones`, `low` (a phone on its side), `saves`, `forge`, `forge-mobile`, `ores`, `ores-mobile`, `forge-phones` or `forge-low`. Parts can run at the same time, each with its own `E2E_PORT` and `E2E_OUT` |
+| `E2E_ONLY` | Run one part only: `desktop`, `mobile`, `reduced`, `next`, `phones`, `low` (a phone on its side), `saves`, `forge`, `forge-mobile`, `ores`, `ores-mobile`, `forge-phones`, `forge-low`, `guild` or `guild-mobile`. Parts can run at the same time, each with its own `E2E_PORT` and `E2E_OUT` |
 | `E2E_PORT` | Port for its own `vite preview` (default 4179) |
 | `E2E_OUT` | Screenshot folder |
 | `E2E_DSF` | Device scale factor of the screenshots |
@@ -343,7 +405,7 @@ Environment variables:
 ```
 src/core/        rules, no DOM: balance, score, mining window, shell, cut, polish,
                  market, metal, sieve, furnace, setting, mount, forge, save (versioned),
-                 hold controller, logbook, Game
+                 hold controller, logbook, orders, guild, tools, shafts, Game
 src/ui/          DOM/CSS chrome and Canvas 2D sprites; one view per screen
 src/assets/      shipped pixel art
 src/generated/   masks and palettes written by the asset script

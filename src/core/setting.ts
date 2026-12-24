@@ -1,5 +1,5 @@
 import { BALANCE } from './balance';
-import { sweepStep, zoneIn, type FacetGrade, type Zone } from './cut';
+import { sweepStep, widen, zoneIn, type FacetGrade, type Zone } from './cut';
 import type { GemSlot, Piece, SettingStyle } from './types';
 
 /** Bars a setting takes: one per prong, or a single one for flush. */
@@ -12,8 +12,8 @@ export function settingStep(style: SettingStyle, elapsedMs: number): number {
 }
 
 /** The zone of bar `bar` of slot `slot`. Fixed per piece, so leaving and coming back changes nothing. */
-export function settingZone(piece: Pick<Piece, 'seed'>, slot: number, style: SettingStyle, bar: number): Zone {
-  return zoneIn(BALANCE.set[style], piece.seed, slot * 8 + bar, style === 'prong' ? 0x9a1 : 0xf15);
+export function settingZone(piece: Pick<Piece, 'seed'>, slot: number, style: SettingStyle, bar: number, extra = 0): Zone {
+  return zoneIn(widen(BALANCE.set[style], extra), piece.seed, slot * 8 + bar, style === 'prong' ? 0x9a1 : 0xf15);
 }
 
 export function newSlot(): GemSlot {

@@ -2,7 +2,7 @@ import { BALANCE } from '../../core/balance';
 import { stepGrade, type FacetGrade, type Zone } from '../../core/cut';
 import { HoldController } from '../../core/hold';
 import { ITEM_INFO } from '../../core/metal';
-import { barEffect, barsFor, settingStep, settingZone, slotDone, slotEmpty, slotOpen } from '../../core/setting';
+import { barEffect, barsFor, settingStep, slotDone, slotEmpty, slotOpen } from '../../core/setting';
 import type { GemSlot, Piece, SettingStyle, Stone } from '../../core/types';
 import { artScale, artStep, type App, type Layout, type View } from '../app';
 import { stoneIcon } from '../art';
@@ -239,7 +239,7 @@ export class SetView implements View {
       return;
     }
     const no = this.slotAt(p);
-    const zone = settingZone(p, no, this.style, p.slots[no]!.bars.length);
+    const zone = this.app.game.forge.zoneFor(p, no, this.style);
     const style = this.style;
     const r = this.app.game.forge.setBar(p.id, no, gem.id, style, step);
     if (!r.ok) {
@@ -498,7 +498,7 @@ export class SetView implements View {
       this.render();
     }
     const gem = this.gemFor(slot);
-    const zone = this.shown?.zone ?? (gem && !slotDone(slot) ? settingZone(p, no, this.style, slot.bars.length) : null);
+    const zone = this.shown?.zone ?? (gem && !slotDone(slot) ? this.app.game.forge.zoneFor(p, no, this.style) : null);
     const step = this.hold.stepNow(now) ?? this.shown?.step ?? 0;
     this.bar.draw((k) => (zone ? stepGrade(k, zone) : 'rough'), step, !!zone);
     if (!this.dirty) return;

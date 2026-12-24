@@ -99,6 +99,91 @@ export const BALANCE = {
     merchantScoreMin: 35,
     merchantScoreMax: 100,
   },
+  /**
+   * Deeper shafts. Each is rich in the gems of one colour: `lode` is their share out of 1000,
+   * and what is left of the thousand goes to all other species in their usual proportions.
+   * The hillside is where everyone starts; its odds are `rarity`.
+   */
+  shafts: {
+    ember: { rank: 1, price: 600, lode: { garnet: 220, citrine: 210, topaz: 150, agate: 110, ruby: 60 } },
+    gallery: { rank: 2, price: 2_500, lode: { aquamarine: 230, turquoise: 150, labradorite: 150, lapis: 130, sapphire: 90 } },
+    fern: { rank: 3, price: 8_000, lode: { peridot: 210, tourmaline: 190, amethyst: 160, tanzanite: 110, emerald: 80 } },
+    star: { rank: 4, price: 25_000, lode: { moonstone: 230, opal: 220, moissanite: 200, diamond: 88, pinkdiamond: 12 } },
+  },
+  /**
+   * What coins can make better. `levels` is what the tool does at level 1, 2 and 3; without it
+   * the game plays by the plain numbers in the sections above.
+   */
+  tools: {
+    /** The rank a level is sold from. */
+    ranks: [0, 1, 3],
+    /** Live taps that fill the meter. */
+    pick: { price: [200, 1_200, 6_000], levels: [64, 58, 50] },
+    /** Chance that an extraction brings up a second geode. */
+    powder: { price: [500, 2_500, 10_000], levels: [0.12, 0.22, 0.35] },
+    /** Points for hitting exposed gem. */
+    chisel: { price: [150, 900, 4_500], levels: [4, 3, 2] },
+    /** Extra green steps on the cutting bar. */
+    wheel: { price: [300, 1_800, 8_000], levels: [1, 2, 3] },
+    /** How many times as far a rub goes when polishing. */
+    paste: { price: [200, 1_000, 5_000], levels: [1.3, 1.6, 2] },
+    /** The same for grinding and sieving. */
+    mill: { price: [250, 1_200, 6_000], levels: [1.3, 1.7, 2.2] },
+    /** Extra green steps on the furnace. */
+    lining: { price: [250, 1_200, 6_000], levels: [1, 2, 3] },
+    /** Extra green steps on the bars of both settings. */
+    loupe: { price: [400, 2_500, 12_000], levels: [1, 2, 3] },
+    /** Orders on the board at a time. */
+    board: { price: [300, 1_500, 5_000], levels: [4, 5, 6] },
+  },
+  guild: {
+    /** Orders on the board at a time, before it is made bigger. */
+    orders: 3,
+    /** Stars earned in all before a rank's masterpiece may be shown, and the prize that comes with it. */
+    ranks: [
+      { stars: 5, prize: 300 },
+      { stars: 14, prize: 1_000 },
+      { stars: 28, prize: 3_000 },
+      { stars: 48, prize: 8_000 },
+      { stars: 74, prize: 25_000 },
+    ],
+    /**
+     * An order pays the market price of what is delivered, plus a bonus that is on the order:
+     * perStar x stars x (rank + 1), plus this share of what the simplest thing that will do is worth.
+     */
+    perStar: 25,
+    share: 0.5,
+    /** What "any gem" counts as in that sum. */
+    anyGem: 90,
+    /** A species is only asked for by name when some open shaft gives at least this much of it. */
+    minChance: 0.06,
+    /** What clients come in for, by rank (relative weights). */
+    kinds: [
+      { cut: 5, colour: 4, species: 0, colourCut: 0, speciesCut: 0, plain: 2, jewel: 0 },
+      { cut: 3, colour: 3, species: 3, colourCut: 1, speciesCut: 0, plain: 2, jewel: 3 },
+      { cut: 2, colour: 2, species: 3, colourCut: 3, speciesCut: 1, plain: 1, jewel: 5 },
+      { cut: 1, colour: 1, species: 3, colourCut: 3, speciesCut: 2, plain: 1, jewel: 6 },
+      { cut: 1, colour: 1, species: 3, colourCut: 3, speciesCut: 2, plain: 1, jewel: 6 },
+      { cut: 1, colour: 1, species: 3, colourCut: 3, speciesCut: 3, plain: 1, jewel: 7 },
+    ],
+    /** The lowest grade they will take. */
+    grades: [
+      { D: 7, C: 3, B: 0, A: 0, S: 0 },
+      { D: 1, C: 6, B: 3, A: 0, S: 0 },
+      { D: 0, C: 3, B: 6, A: 1, S: 0 },
+      { D: 0, C: 1, B: 6, A: 3, S: 0 },
+      { D: 0, C: 0, B: 5, A: 5, S: 0 },
+      { D: 0, C: 0, B: 3, A: 6, S: 1 },
+    ],
+    metals: [
+      { copper: 1, iron: 1, cobalt: 0, silver: 0, platinum: 0, gold: 0 },
+      { copper: 2, iron: 2, cobalt: 2, silver: 2, platinum: 0, gold: 0 },
+      { copper: 1, iron: 1, cobalt: 2, silver: 3, platinum: 0, gold: 2 },
+      { copper: 0, iron: 0, cobalt: 2, silver: 3, platinum: 1, gold: 3 },
+      { copper: 0, iron: 0, cobalt: 1, silver: 2, platinum: 2, gold: 3 },
+      { copper: 0, iron: 0, cobalt: 1, silver: 2, platinum: 3, gold: 3 },
+    ],
+  },
   collection: {
     pageSize: 12,
     /** Gems only. Ingots and jewellery take no room. */

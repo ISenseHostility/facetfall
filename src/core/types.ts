@@ -89,6 +89,65 @@ export interface Stone {
   resold?: boolean;
 }
 
+// ---------------------------------------------------------------- mine shafts, tools, the guild
+
+/** Gems by colour: garnet to ruby, lapis to sapphire, green and violet, and the clear and milky ones. */
+export const FAMILIES = ['warm', 'blue', 'green', 'pale'] as const;
+export type Family = (typeof FAMILIES)[number];
+
+/** Where to dig. The hillside is open from the start. */
+export const SHAFTS = ['hill', 'ember', 'gallery', 'fern', 'star'] as const;
+export type Shaft = (typeof SHAFTS)[number];
+
+export const TOOLS = ['pick', 'powder', 'chisel', 'wheel', 'paste', 'mill', 'lining', 'loupe', 'board'] as const;
+export type Tool = (typeof TOOLS)[number];
+
+/** A gem somebody asks for: a species, a colour or anything, in one cut or any, from a score up. */
+export interface GemWant {
+  of: Species | Family | null;
+  shape: Shape | null;
+  min: number;
+}
+
+/** What somebody asks for: a loose gem (`item` null), or a piece with these gems set in it. */
+export interface Want {
+  item: Item | null;
+  metal: Metal | null;
+  gems: GemWant[];
+}
+
+export interface Order {
+  id: string;
+  /** Who asks: a place in the list of clients. */
+  client: number;
+  want: Want;
+  /** 1 to 3: how hard it is, and how much it does for the player's name. */
+  stars: number;
+  /** Paid on top of the market price. */
+  bonus: number;
+}
+
+/** A masterpiece the guild keeps, with its gems. */
+export interface Trophy {
+  /** The rank the player had when it was made. */
+  rank: number;
+  piece: Piece | null;
+  stones: Stone[];
+}
+
+export interface GuildState {
+  rank: number;
+  /** All stars ever earned. */
+  stars: number;
+  /** Orders delivered, and orders that ever came in. */
+  filled: number;
+  made: number;
+  /** Clients have their own dice, so that they do not change what comes out of the mine. */
+  rng: number;
+  orders: Order[];
+  trophies: Trophy[];
+}
+
 /** Best score of every species and cut the player has finished. */
 export type Logbook = Partial<Record<Species, Partial<Record<Shape, number>>>>;
 
@@ -214,6 +273,12 @@ export interface SaveData {
   ingots: Record<string, Ingot>;
   pieces: Record<string, Piece>;
   logbook: Logbook;
+  guild: GuildState;
+  /** Level of every tool, 0 to 3. */
+  tools: Record<Tool, number>;
+  /** Shafts that are open, and the one being dug in. */
+  shafts: Shaft[];
+  shaft: Shaft;
   active: Record<ActiveKey, string | null>;
   stats: { totalTaps: number; extracted: number; sold: number; bought: number; smelted: number; cast: number };
   settings: { sound: boolean };

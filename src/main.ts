@@ -13,6 +13,7 @@ import { CollectionView } from './ui/views/collection';
 import { CrushView } from './ui/views/crush';
 import { CutView } from './ui/views/cut';
 import { GrindView } from './ui/views/grind';
+import { GuildView } from './ui/views/guild';
 import { MarketView } from './ui/views/market';
 import { MineView } from './ui/views/mine';
 import { PolishView } from './ui/views/polish';
@@ -62,7 +63,7 @@ async function boot(): Promise<void> {
   });
   root.innerHTML = '';
   const app = new App(game, root);
-  for (const V of [MineView, SmashView, CutView, PolishView, CrushView, GrindView, SieveView, SeparateView, SmeltView, CastView, SetView, MarketView, CollectionView])
+  for (const V of [MineView, SmashView, CutView, PolishView, CrushView, GrindView, SieveView, SeparateView, SmeltView, CastView, SetView, MarketView, GuildView, CollectionView])
     app.register(new V(app));
   const start = location.hash.slice(1);
   app.go(isPlace(start) ? start : 'mine');

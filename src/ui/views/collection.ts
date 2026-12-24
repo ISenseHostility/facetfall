@@ -4,13 +4,15 @@ import { bestOf, countLogged, LOGBOOK_SIZE } from '../../core/logbook';
 import { castingPrice, cm3, metalLeft, oreSellPrice } from '../../core/metal';
 import { slotDone, slotEmpty, slotOpen } from '../../core/setting';
 import { gradeOf } from '../../core/score';
-import { SHAPES, SPECIES, type Ingot, type OreLot, type Piece, type Shape, type Species, type Stone } from '../../core/types';
+import { SHAPES, SPECIES, type Ingot, type Order, type OreLot, type Piece, type Shape, type Species, type Stone } from '../../core/types';
 import type { App, Layout, View } from '../app';
 import { shapePreview, stoneIcon } from '../art';
 import { assetUrl } from '../assets';
-import { clear, fmt, h } from '../dom';
+import { deliverTo, wantedText } from '../deliver';
+import { clear, fmt, h, withNums } from '../dom';
 import { castIcon, lotIcon, pieceIcon, settingText } from '../metalArt';
 import { play } from '../sound';
+import { CLIENT_LIST } from '../wants';
 import { button, coin, gradeClass, panel } from '../widgets';
 import { BENCHES } from '../workshops';
 import { facetSummary, ingotName, lotName, lumpText, metalName, originText, pieceName, rareLabel, shapeName, slotsText, speciesName, stoneName } from './names';
@@ -42,6 +44,8 @@ interface Exhibit {
   details: () => HTMLElement;
   /** What else can be done with it, next to Sell. */
   action: () => HTMLButtonElement | null;
+  /** Somebody at the guild is waiting for it. */
+  order: Order | null;
 }
 
 const row = (k: string, v: Node | string, cls = '') => h('div', { class: `kv ${cls}` }, h('span', { class: 'k' }, k), h('span', { class: 'v' }, v));
@@ -58,7 +62,7 @@ export class CollectionView implements View {
   private lastKey = '';
   private mobile = false;
   /** what was just sold from here: its receipt holds the detail until another pick */
-  private sold: { id: string; name: string; icon: HTMLCanvasElement; coins: number } | null = null;
+  private sold: { id: string; name: string; icon: HTMLCanvasElement; coins: number; to: string | null } | null = null;
 
   /** The logbook is open at this species, and at one of its cuts. */
   private species: Species = SPECIES[0];
@@ -107,7 +111,7 @@ export class CollectionView implements View {
           : tab === 'ingots'
             ? g.forge.ingots().map((i) => this.ingot(i))
             : g.forge.lots().map((l) => this.ore(l));
-    return goods.map((x) => ({ id: x.id, label: `${x.name}, worth ${fmt(x.price)}`, icon: x.icon, corner: x.corner, card: () => this.card(x), key: `${x.id}${x.price}` }));
+    return goods.map((x) => ({ id: x.id, label: `${x.name}, worth ${fmt(x.price)}`, icon: x.icon, corner: x.corner, card: () => this.card(x), key: `${x.id}${x.price}${x.order?.id ?? ''}` }));
   }
 
   /** A species in the logbook, shown in its best cut. */
@@ -137,6 +141,7 @@ export class CollectionView implements View {
       sell: () => g.sell(s.id),
       details: () => this.gemDetails(s),
       action: () => null,
+      order: g.guild.ordersFor(s)[0] ?? null,
     };
   }
 
@@ -152,6 +157,7 @@ export class CollectionView implements View {
       sell: () => f.sellPiece(p.id),
       details: () => this.jewelDetails(p),
       action: () => (free ? this.setButton(p) : null),
+      order: this.app.game.guild.ordersFor(p)[0] ?? null,
     };
   }
 
@@ -166,6 +172,7 @@ export class CollectionView implements View {
       sell: () => f.sellIngot(i.id),
       details: () => this.ingotDetails(i),
       action: () => this.meltButton(i),
+      order: null,
     };
   }
 
@@ -179,6 +186,7 @@ export class CollectionView implements View {
       sell: () => this.app.game.forge.sellOre(l.id),
       details: () => this.oreDetails(l),
       action: () => this.workButton(l),
+      order: null,
     };
   }
 
@@ -337,9 +345,9 @@ export class CollectionView implements View {
       h(
         'div',
         { class: 'detail-text' },
-        h('div', { class: 'detail-title' }, '✓ Sold'),
-        h('div', { class: 'detail-sub' }, `${sold.name} went to the merchant.`),
-        h('div', { class: 'detail-foot' }, coin(sold.coins, 'big'), h('button', { class: 'btn btn-dark', type: 'button', disabled: true }, '✓ Sold')),
+        h('div', { class: 'detail-title' }, sold.to ? '✓ Delivered' : '✓ Sold'),
+        h('div', { class: 'detail-sub' }, `${sold.name} went to ${sold.to ?? 'the merchant'}.`),
+        h('div', { class: 'detail-foot' }, coin(sold.coins, 'big'), h('button', { class: 'btn btn-dark', type: 'button', disabled: true }, sold.to ? '✓ Delivered' : '✓ Sold')),
         h('p', null, left ? 'Pick something else from the grid.' : 'Nothing left on this shelf.'),
       ),
     );
@@ -359,13 +367,39 @@ export class CollectionView implements View {
         return;
       }
       this.app.markTrade();
-      this.sold = { id: s.id, name: s.name, icon, coins: r.coins };
+      this.sold = { id: s.id, name: s.name, icon, coins: r.coins, to: null };
       this.lastKey = '';
       this.render();
       play('coin');
       this.app.toast(`Sold ${s.name} for ${fmt(r.coins)}.`, 'good');
     });
-    return h('div', { class: 'detail' }, h('div', { class: 'detail-art slot' }, s.icon('sprite detail-sprite')), s.details(), h('div', { class: 'detail-foot' }, coin(s.price, 'big'), s.action(), sellBtn));
+    return h('div', { class: 'detail' }, h('div', { class: 'detail-art slot' }, s.icon('sprite detail-sprite')), s.details(), h('div', { class: 'detail-foot' }, coin(s.price, 'big'), this.deliverButton(s) ?? s.action(), sellBtn));
+  }
+
+  /** The line under the title: who is waiting for it, if anybody is. */
+  private under(order: Order | undefined, text: string): HTMLElement {
+    return h('div', { class: `detail-sub ${order ? 'wanted' : ''}` }, order ? withNums(wantedText(order)) : text);
+  }
+
+  /** Better than selling it. */
+  private deliverButton(s: Exhibit): HTMLButtonElement | null {
+    const { order } = s;
+    if (!order) return null;
+    const who = CLIENT_LIST[order.client]!.name;
+    const b = button('Deliver', { kind: 'gold', cls: 'deliver' });
+    b.addEventListener('click', () => {
+      const g = this.app.game;
+      const thing = g.stone(s.id) ?? g.forge.piece(s.id);
+      if (b.disabled || !thing || !this.app.tradeReady()) return;
+      b.disabled = true;
+      const icon = s.icon('sprite detail-sprite');
+      const coins = deliverTo(this.app, order, thing);
+      if (coins === null) return;
+      this.sold = { id: s.id, name: s.name, icon, coins, to: who };
+      this.lastKey = '';
+      this.render();
+    });
+    return b;
   }
 
   private gemDetails(s: Stone): HTMLElement {
@@ -381,7 +415,7 @@ export class CollectionView implements View {
       'div',
       { class: 'detail-text' },
       h('div', { class: 'detail-title' }, `${speciesName(s.species, true)} · ${shapeName(s.cut.shape)}`),
-      h('div', { class: 'detail-sub' }, originText(s)),
+      this.under(g.guild.ordersFor(s)[0], originText(s)),
       row('Score', h('span', null, h('b', { class: 'num' }, `${q.score}`), ` / ${s.maxScore} `, h('span', { class: gradeClass(q.grade) }, q.grade))),
       row('Mining potential', mined && s.miningTaps !== null ? `${s.miningTaps} live taps → ${s.maxScore}` : 'Unknown (bought)'),
       mined ? row('Losses', losses || 'none', losses ? 'bad' : '') : null,
@@ -395,7 +429,7 @@ export class CollectionView implements View {
       'div',
       { class: 'detail-text' },
       h('div', { class: 'detail-title' }, pieceName(p)),
-      h('div', { class: 'detail-sub' }, slotsText(p.slots)),
+      this.under(this.app.game.guild.ordersFor(p)[0], slotsText(p.slots)),
       row('Metal', h('span', null, `${cm3(p.volume)} · `, h('span', { class: 'num' }, fmt(castingPrice(p))))),
       ...p.slots.map((s, i) => {
         const gem = f.gemIn(s);

@@ -7,9 +7,12 @@ import { facetGrade, facetOutcome, facetPenalty, facetZone, finishedMask, SHAPE_
 import { canRub, decodeCoverage, encodeCoverage, isComplete, newPolish, padOutcome, stampCoverage, type PadOutcome, type Pt } from './polish';
 import { buyPrice, sellPrice } from './market';
 import { Forge } from './forge';
+import { Guild } from './guild';
 import { logGem } from './logbook';
+import { ODDS } from './shafts';
+import { toolOf } from './tools';
 import { freshSave, loadSave, MemoryStorage, TAB_KEY, writeSave, type StorageLike } from './save';
-import { SHAPES, SPECIES, type ActiveKey, type DamageStage, type FacetResult, type SaveData, type Shape, type Species, type Stone } from './types';
+import { SHAPES, SPECIES, type ActiveKey, type DamageStage, type FacetResult, type SaveData, type Shaft, type Shape, type Species, type Stone } from './types';
 
 export interface Clock {
   /** Monotonic milliseconds (performance.now / event.timeStamp). */
@@ -40,7 +43,8 @@ export type WorkView = 'smash' | 'cut' | 'polish';
 
 export type Fail<R extends string = string> = { ok: false; reason: R; message: string };
 
-export type ExtractResult = { ok: true; stone: Stone; live: number } | Fail<'not-started' | 'too-early' | 'empty'>;
+/** `second`: what blasting powder brought up as well. */
+export type ExtractResult = { ok: true; stone: Stone; live: number; second: Stone | null } | Fail<'not-started' | 'too-early' | 'empty'>;
 
 export type StrikeResult =
   | { ok: true; target: StrikeTarget; damage: number; finished: boolean; stone: Stone }
@@ -74,6 +78,8 @@ export class Game {
   readonly clock: Clock;
   /** Ore, metal and jewellery. */
   readonly forge: Forge;
+  /** Orders, ranks, tools and shafts. */
+  readonly guild: Guild;
   private listeners = new Set<() => void>();
   private dirty = false;
   saves = 0;
@@ -103,9 +109,25 @@ export class Game {
       markDirty: () => this.markDirty(),
       emit: () => this.emit(),
       log: (kind, id, coins) => this.log(kind, id, coins),
+      smelted: () => this.guild.fill(),
+    });
+    this.guild = new Guild({
+      state: () => this.state,
+      commit: () => this.commit(),
+      log: (kind, id, coins) => this.log(kind, id, coins),
+      stone: (id) => this.stone(id),
+      looseGems: () => this.forge.looseGems(),
+      pieces: () => this.forge.pieces(),
+      gemPrice: (s) => this.quote(s).sell,
+      piecePrice: (p) => this.forge.piecePrice(p),
+      gemGone: () => {
+        this.state.stats.sold += 1;
+        this.restock(BALANCE.market.turnover);
+      },
     });
     this.restock();
     this.forge.restockOre();
+    this.guild.open();
     this.persist();
   }
 
@@ -184,6 +206,7 @@ export class Game {
     this.mining.clear();
     this.restock();
     this.forge.restockOre();
+    this.guild.open();
     this.commit();
   }
 
@@ -269,6 +292,26 @@ export class Game {
 
   // ---------------------------------------------------------------- mining
 
+  /** Live taps that fill the meter with this pickaxe. */
+  get fullMeterTaps(): number {
+    return toolOf(this.state, 'pick');
+  }
+
+  /** The mining attempt right now. */
+  miningNow(t: number) {
+    return this.mining.snapshot(t, this.fullMeterTaps);
+  }
+
+  /** Dig somewhere else. An attempt that was under way is over. */
+  digIn(shaft: Shaft): boolean {
+    if (!this.guild.isOpen(shaft)) return false;
+    if (this.state.shaft === shaft) return true;
+    this.mining.clear();
+    this.state.shaft = shaft;
+    this.commit();
+    return true;
+  }
+
   /** One physical press on rock at monotonic time t. */
   mineTap(t: number): void {
     this.mining.tap(t);
@@ -298,8 +341,19 @@ export class Game {
     const live = check.live;
     // The window is cleared before anything else so no tap can earn a second stone.
     this.mining.clear();
+    const stone = this.dig(live);
+    const luck = toolOf(this.state, 'powder');
+    const second = luck > 0 && this.random() < luck ? this.dig(live) : null;
+    if (!this.state.active.smash || !this.stone(this.state.active.smash)) this.state.active.smash = stone.id;
+    this.guild.fill();
+    this.commit();
+    return { ok: true, stone, live, second };
+  }
+
+  /** A sealed stone out of the shaft that is being worked. */
+  private dig(live: number): Stone {
     const { id, serial } = this.newId('FF');
-    const species: Species = pickWeighted(() => this.random(), SPECIES, BALANCE.rarity);
+    const species: Species = pickWeighted(() => this.random(), SPECIES, ODDS[this.state.shaft]);
     const stone: Stone = {
       id,
       serial,
@@ -310,7 +364,7 @@ export class Game {
       stage: 'sealed',
       createdAt: this.clock.wall(),
       miningTaps: live,
-      maxScore: ceilingFromTaps(live),
+      maxScore: ceilingFromTaps(live, this.fullMeterTaps),
       damage: [],
       shell: { variant: Math.floor(this.random() * SHELL_VARIANTS), removed: [] },
       cut: { shape: null, facets: [] },
@@ -321,9 +375,7 @@ export class Game {
     };
     this.state.stones[id] = stone;
     this.state.stats.extracted += 1;
-    if (!this.state.active.smash || !this.stone(this.state.active.smash)) this.state.active.smash = id;
-    this.commit();
-    return { ok: true, stone, live };
+    return stone;
   }
 
   // ---------------------------------------------------------------- smash
@@ -347,7 +399,7 @@ export class Game {
       stone.stage = stone.shell.removed.length >= layout.count ? 'rough' : 'opening';
       if (stone.stage === 'rough') this.state.active.cut = this.state.active.cut ?? stone.id;
     } else if (target.kind === 'gem') {
-      damage = BALANCE.smash.gemHitPenalty;
+      damage = toolOf(this.state, 'chisel');
       this.addDamage(stone, 'smash', damage, `Gem hit −${damage}`);
     } else {
       return { ok: true, target, damage: 0, finished: false, stone };
@@ -371,7 +423,7 @@ export class Game {
   }
 
   zoneFor(stone: Stone) {
-    return facetZone(stone.seed, stone.cut.facets.length);
+    return facetZone(stone.seed, stone.cut.facets.length, toolOf(this.state, 'wheel'));
   }
 
   commitFacet(id: string, step: number): FacetCommit {
@@ -385,7 +437,7 @@ export class Game {
     const i = stone.cut.facets.length;
     if (i >= n) return { ok: false, reason: 'done', message: 'Every facet is cut.' };
     const s = Math.max(0, Math.min(BALANCE.cut.steps - 1, Math.floor(step)));
-    const facet = facetOutcome(i, s, facetZone(stone.seed, i));
+    const facet = facetOutcome(i, s, this.zoneFor(stone));
     stone.cut.facets.push(facet);
     const grade = facetGrade(facet);
     const cost = facetPenalty(grade);
@@ -440,7 +492,7 @@ export class Game {
       p.coverage = encodeCoverage(bits);
     }
     stone.stage = 'polishing';
-    p.progress += Math.min(widths, BALANCE.polish.maxSegment);
+    p.progress += Math.min(widths, BALANCE.polish.maxSegment) * toolOf(this.state, 'paste');
     if (p.progress + 1e-9 >= BALANCE.polish.passWidths) {
       p.passes += 1;
       p.progress = 0;

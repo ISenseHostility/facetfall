@@ -1,10 +1,14 @@
 import { BALANCE } from './balance';
+import { newGuild, TOP_RANK } from './guild';
 import { logGem } from './logbook';
 import { ITEM_INFO } from './metal';
+import { CLIENTS, isFamily } from './orders';
 import { barsFor, newSlot } from './setting';
+import { MAX_LEVEL } from './tools';
 import {
-  ACTIVE_KEYS, ITEMS, METALS, METHODS, ORE_GRADES, ORE_STAGES, SHAPES, SPECIES,
-  type ActiveKey, type GemSlot, type Ingot, type LedgerEntry, type Logbook, type Metal, type OreLot, type Piece, type SaveData, type Stone,
+  ACTIVE_KEYS, ITEMS, METALS, METHODS, ORE_GRADES, ORE_STAGES, SHAFTS, SHAPES, SPECIES, TOOLS,
+  type ActiveKey, type GemSlot, type GemWant, type GuildState, type Ingot, type LedgerEntry, type Logbook, type Metal, type Order, type OreLot, type Piece,
+  type SaveData, type Shaft, type Stone, type Tool, type Trophy,
 } from './types';
 
 export interface StorageLike {
@@ -14,13 +18,15 @@ export interface StorageLike {
 }
 
 export const SAVE_KEY = 'facetfall.save';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** Which tab plays: the id of the one that opened the workshop last. Only that one may save. */
 export const TAB_KEY = 'facetfall.tab';
 
 const noActive = (): Record<ActiveKey, null> => Object.fromEntries(ACTIVE_KEYS.map((k) => [k, null])) as Record<ActiveKey, null>;
 const emptyCrucible = (): Record<Metal, number> => Object.fromEntries(METALS.map((m) => [m, 0])) as Record<Metal, number>;
+
+const noTools = (): Record<Tool, number> => Object.fromEntries(TOOLS.map((t) => [t, 0])) as Record<Tool, number>;
 
 export function freshSave(seed: number): SaveData {
   return {
@@ -34,6 +40,10 @@ export function freshSave(seed: number): SaveData {
     ingots: {},
     pieces: {},
     logbook: {},
+    guild: newGuild(seed),
+    tools: noTools(),
+    shafts: ['hill'],
+    shaft: 'hill',
     active: noActive(),
     stats: { totalTaps: 0, extracted: 0, sold: 0, bought: 0, smelted: 0, cast: 0 },
     settings: { sound: true },
@@ -124,7 +134,33 @@ function readLogbook(raw: unknown): Logbook {
   return book;
 }
 
-/** Upgrade older saves in place. v1 is the first shipped format; v2 adds ore, metal and jewellery; v3 the logbook. */
+const isCount = (v: unknown): v is number => isNum(v) && Number.isInteger(v) && v >= 0;
+
+function validWant(g: unknown): g is GemWant {
+  if (!isObj(g) || !isNum(g.min) || g.min < 0 || g.min > 100) return false;
+  if (!(g.shape === null || isOneOf(SHAPES, g.shape))) return false;
+  return g.of === null || isOneOf(SPECIES, g.of) || isFamily(g.of as GemWant['of']);
+}
+
+function validOrder(o: unknown): o is Order {
+  if (!isObj(o) || !isStr(o.id) || !isCount(o.client) || o.client >= CLIENTS || !isCount(o.bonus)) return false;
+  if (!isCount(o.stars) || o.stars < 1 || o.stars > 3) return false;
+  const w = o.want;
+  if (!isObj(w) || !Array.isArray(w.gems) || !w.gems.every(validWant)) return false;
+  if (!(w.metal === null || isOneOf(METALS, w.metal))) return false;
+  if (w.item === null) return w.gems.length === 1;
+  return isOneOf(ITEMS, w.item) && w.gems.length <= ITEM_INFO[w.item as Piece['item']].slots;
+}
+
+/** A masterpiece in the guild hall: a gem, or a piece with every gem that is in it. */
+function validTrophy(t: unknown): t is Trophy {
+  if (!isObj(t) || !isCount(t.rank) || t.rank >= TOP_RANK || !Array.isArray(t.stones) || !t.stones.every(validStone)) return false;
+  if (t.piece === null) return t.stones.length === 1;
+  const free = new Set(t.stones.map((s) => s.id));
+  return validPiece(t.piece) && Array.isArray(t.piece.slots) && t.piece.slots.length === ITEM_INFO[t.piece.item].slots && t.piece.slots.every((s) => emptySlot(s) || filledSlot(s, free));
+}
+
+/** Upgrade older saves in place. v1 is the first shipped format; v2 adds ore, metal and jewellery; v3 the logbook; v4 the guild. */
 function migrate(raw: unknown): unknown {
   if (!isObj(raw)) return raw;
   if (raw.version === 1) {
@@ -140,6 +176,13 @@ function migrate(raw: unknown): unknown {
     if (isObj(raw.stones)) for (const s of Object.values(raw.stones)) if (validStone(s)) logGem(book, s);
     raw.logbook = book;
     raw.version = 3;
+  }
+  if (raw.version === 3) {
+    raw.guild = newGuild(isNum(raw.rng) ? raw.rng : 1);
+    raw.tools = noTools();
+    raw.shafts = ['hill'];
+    raw.shaft = 'hill';
+    raw.version = 4;
   }
   return raw;
 }
@@ -208,6 +251,13 @@ export function readSave(text: string): ReadResult {
     damaged = true;
   }
 
+  // An order that cannot be read is only a client who left; a rank or a tool is worth telling about.
+  const club = isObj(raw.guild) ? raw.guild : {};
+  const levels = isObj(raw.tools) ? raw.tools : {};
+  const dug: unknown[] = Array.isArray(raw.shafts) ? raw.shafts : [];
+  const shafts = SHAFTS.filter((s): s is Shaft => s === 'hill' || dug.includes(s));
+  const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+  const orders = list(club.orders).filter(validOrder);
   const ledger = (Array.isArray(raw.ledger) ? raw.ledger : []).filter(validEntry);
   const pot = isObj(raw.crucible) ? raw.crucible : {};
   const active = isObj(raw.active) ? raw.active : {};
@@ -224,6 +274,19 @@ export function readSave(text: string): ReadResult {
     ingots,
     pieces,
     logbook: readLogbook(raw.logbook),
+    guild: {
+      rank: orElse(isCount(club.rank) && club.rank <= TOP_RANK, club.rank, 0),
+      stars: orElse(isCount(club.stars), club.stars, 0),
+      filled: isCount(club.filled) ? club.filled : 0,
+      // the next order needs a number that is not on the board
+      made: Math.max(isCount(club.made) ? club.made : 0, ...orders.map((o) => Number(o.id.slice(3)) || 0)),
+      rng: isNum(club.rng) ? club.rng : fresh.guild.rng,
+      orders,
+      trophies: list(club.trophies).filter(validTrophy),
+    } satisfies GuildState,
+    tools: Object.fromEntries(TOOLS.map((t) => [t, orElse(isCount(levels[t]) && levels[t] <= MAX_LEVEL, levels[t], 0)])) as SaveData['tools'],
+    shafts,
+    shaft: shafts.find((s) => s === raw.shaft) ?? 'hill',
     active: Object.fromEntries(ACTIVE_KEYS.map((k) => [k, isStr(active[k]) ? active[k] : null])) as SaveData['active'],
     stats: Object.fromEntries(Object.keys(fresh.stats).map((k) => [k, isNum(stats[k]) ? stats[k] : 0])) as SaveData['stats'],
     settings: { sound: !(isObj(raw.settings) && raw.settings.sound === false) },

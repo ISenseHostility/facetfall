@@ -9,7 +9,8 @@ export class CutDialog {
   private dialog = new PickDialog('Choose a cut', 'The number is how many facets you cut. ✓ is in your logbook.', 'shape');
   readonly el = this.dialog.el;
 
-  open(species: Species, current: Shape | null, book: Logbook, onPick: (shape: Shape) => void): void {
+  /** `wanted`: cuts a client is waiting for in this gem. */
+  open(species: Species, current: Shape | null, book: Logbook, wanted: ReadonlySet<Shape>, onPick: (shape: Shape) => void): void {
     this.dialog.open(
       SHAPES.map((sh) => {
         const { label, facets } = SHAPE_INFO[sh];
@@ -20,7 +21,9 @@ export class CutDialog {
           name: label,
           corner: String(facets),
           ticked,
-          label: `${label}, ${facets} facets${ticked ? ', in your logbook' : ''}`,
+          note: wanted.has(sh) ? 'Wanted' : undefined,
+          noteClass: 'want',
+          label: `${label}, ${facets} facets${ticked ? ', in your logbook' : ''}${wanted.has(sh) ? ', wanted by a client' : ''}`,
           sel: current === sh,
         };
       }),

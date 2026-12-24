@@ -37,6 +37,11 @@ export function setText(el: Element, text: string): void {
   if (el.textContent !== text) el.textContent = text;
 }
 
+/** Text with its figures in the label font: the 5 of the body font reads as an S. */
+export function withNums(text: string): HTMLSpanElement {
+  return h('span', null, ...text.split(/(\+?\d[\d.,]*%?)/).map((t, i) => (i % 2 ? h('span', { class: 'num' }, t) : t)));
+}
+
 /** Play the one-shot CSS animation of class `cls` from its start. The class goes when it is over. */
 export function replay(el: HTMLElement, cls: string): void {
   el.classList.remove(cls);

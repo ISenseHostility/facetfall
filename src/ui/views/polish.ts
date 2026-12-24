@@ -1,4 +1,3 @@
-import { BALANCE } from '../../core/balance';
 import { finishedMask, gemWidthPx } from '../../core/cut';
 import { countLogged, LOGBOOK_SIZE } from '../../core/logbook';
 import { toNativeF } from '../../core/masks';
@@ -6,8 +5,9 @@ import { canRub, isComplete, PADS, passProgressOf, regressionPenalty, RubTracker
 import type { Stone } from '../../core/types';
 import { artScale, artStep, type App, type Layout, type View } from '../app';
 import { assetUrl, ctx2d } from '../assets';
+import { deliverTo, settingNote, wantedText } from '../deliver';
 import { blit, renderPolish, stoneIcon } from '../art';
-import { clear, fmt, h, replay, setText } from '../dom';
+import { clear, fmt, h, replay, setText, withNums } from '../dom';
 import { play } from '../sound';
 import { TipCard } from '../tip';
 import { Bar, button, coin, gradeClass, label, panel, ScoreLine } from '../widgets';
@@ -327,7 +327,7 @@ export class PolishView implements View {
     const p = s.polish;
     const q = g.quote(s);
     const complete = isComplete(p);
-    const key = `${s.id}:${p.pad}:${p.passes}:${p.regressions}:${s.stage}:${s.disposition}:${g.queue('polish').map((x) => x.id).join(',')}:${g.capacityLeft()}`;
+    const key = `${s.id}:${p.pad}:${p.passes}:${p.regressions}:${s.stage}:${s.disposition}:${g.queue('polish').map((x) => x.id).join(',')}:${g.capacityLeft()}:${complete ? g.guild.ordersFor(s).map((o) => o.id).join() : ''}`;
     if (key !== this.lastKey) {
       this.lastKey = key;
       this.dirty = true;
@@ -430,14 +430,19 @@ export class PolishView implements View {
     const q = g.quote(s);
     const row = (name: string, v: string, cls = '') => h('div', { class: `bd-row ${cls}` }, h('span', null, name), h('span', { class: 'num' }, v));
     const keepBtn = button('Keep', { kind: 'gold' });
-    const sellBtn = button(`Sell ${fmt(q.sell)}`, {});
     const full = g.capacityLeft() <= 0;
     keepBtn.disabled = full;
+    const order = g.guild.ordersFor(s)[0];
+    const giveBtn = order ? button('Deliver', { kind: 'gold', cls: 'deliver' }) : null;
+    // three buttons fill the row, and the value is right above them
+    const sellBtn = button(order ? 'Sell' : `Sell ${fmt(q.sell)}`, {});
+    const wanted = order ? wantedText(order) : settingNote(g.guild.settingsFor(s));
     const act = (fn: () => void) => () => {
       if (this.decided || !this.app.tradeReady()) return;
       this.decided = true;
       keepBtn.disabled = true;
       sellBtn.disabled = true;
+      if (giveBtn) giveBtn.disabled = true;
       this.app.markTrade();
       fn();
       this.decided = false;
@@ -462,6 +467,7 @@ export class PolishView implements View {
         } else this.app.toast(r.message, 'bad');
       }),
     );
+    if (order) giveBtn!.addEventListener('click', act(() => deliverTo(this.app, order, s)));
     this.finish.append(
       h('div', { class: 'label' }, 'Finished gem'),
       h('div', { class: 'finish-title' }, `${speciesName(s.species, true)} · ${shapeName(s.cut.shape)}`, ' ', h('span', { class: gradeClass(bd.grade) }, bd.grade)),
@@ -472,7 +478,8 @@ export class PolishView implements View {
       row('Final score', `${bd.final} / ${bd.ceiling}`, 'total'),
       h('div', { class: 'bd-row total' }, h('span', null, 'Value'), coin(q.sell)),
       full ? h('p', { class: 'warn' }, 'Collection full: sell something to keep this one.') : '',
-      h('div', { class: 'btn-row' }, keepBtn, sellBtn),
+      wanted ? h('p', { class: 'wanted' }, withNums(wanted)) : '',
+      h('div', { class: `btn-row ${order ? 'three' : ''}` }, giveBtn, keepBtn, sellBtn),
     );
   }
 
@@ -504,5 +511,3 @@ export class PolishView implements View {
     this.dirty = false;
   }
 }
-
-export const PASS_WIDTHS = BALANCE.polish.passWidths;

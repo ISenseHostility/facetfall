@@ -11,7 +11,7 @@ export const WORKSHOPS = {
 export type WorkshopId = keyof typeof WORKSHOPS;
 export type ForgeView = (typeof WORKSHOPS)['forge'][number];
 export type BenchId = (typeof WORKSHOPS)[WorkshopId][number];
-type RoomId = 'mine' | 'market' | 'collection';
+type RoomId = 'mine' | 'market' | 'guild' | 'collection';
 export type ViewId = RoomId | BenchId;
 export type NavId = RoomId | WorkshopId;
 
@@ -20,6 +20,7 @@ export const NAV: { id: NavId; label: string; icon: string }[] = [
   { id: 'lapidary', label: 'Lapidary', icon: 'i_lapidary' },
   { id: 'forge', label: 'Forge', icon: 'i_forge' },
   { id: 'market', label: 'Market', icon: 'i_coin' },
+  { id: 'guild', label: 'Guild', icon: 'i_guild' },
   { id: 'collection', label: 'Collection', icon: 'i_chest' },
 ];
 

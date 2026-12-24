@@ -12,6 +12,7 @@ export interface PickCard {
   ticked?: boolean;
   /** Second line under the name. */
   note?: string;
+  noteClass?: string;
   sel?: boolean;
   disabled?: boolean;
 }
@@ -61,7 +62,7 @@ export class PickDialog {
         },
         h('span', { class: 'shape-slot' }, c.art, c.corner ? h('span', { class: 'shape-count num' }, c.corner) : null, c.ticked ? h('span', { class: 'shape-tick' }, '✓') : null),
         h('span', { class: 'shape-name' }, c.name),
-        c.note ? h('span', { class: 'shape-note' }, c.note) : null,
+        c.note ? h('span', { class: `shape-note ${c.noteClass ?? ''}` }, c.note) : null,
       );
       card.addEventListener('click', () => {
         if (card.disabled) return;

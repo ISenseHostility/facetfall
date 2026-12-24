@@ -84,13 +84,14 @@ export class MarketView implements View {
     const g = this.app.game;
     const q = g.quote(s);
     const price = buying ? q.buy : q.sell;
+    const wanted = !buying && g.guild.ordersFor(s).length > 0;
     const fresh = s.owner === 'player' && s.disposition === 'pending';
     return {
       id: s.id,
       icon: stoneIcon(s, 'sprite icon-2x'),
       name: speciesName(s.species, true),
       fullName: stoneName(s),
-      sub: buying ? shapeName(s.cut.shape) : `${shapeName(s.cut.shape)} · ${fresh ? 'Fresh from polishing' : originText(s)}`,
+      sub: buying ? shapeName(s.cut.shape) : `${shapeName(s.cut.shape)} · ${wanted ? 'Wanted at the guild' : fresh ? 'Fresh from polishing' : originText(s)}`,
       measure: [h('span', { class: 'num' }, String(q.score)), h('span', { class: gradeClass(q.grade) }, q.grade)],
       price,
       buying,
@@ -121,7 +122,7 @@ export class MarketView implements View {
       id: p.id,
       icon: pieceIcon(p, (s) => f.gemIn(s), 'sprite icon-2x'),
       name: pieceName(p),
-      sub: slotsText(p.slots),
+      sub: this.app.game.guild.ordersFor(p).length ? 'Wanted at the guild' : slotsText(p.slots),
       measure: [h('span', { class: 'num vol' }, cm3(p.volume))],
       price: f.piecePrice(p),
       buying: false,

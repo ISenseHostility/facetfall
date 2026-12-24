@@ -76,15 +76,15 @@ export class MiningWindow {
     this.firstAt = null;
   }
 
-  snapshot(t: number): MiningSnapshot {
+  snapshot(t: number, fullMeterTaps: number = BALANCE.mining.fullMeterTaps): MiningSnapshot {
     const live = this.live(t);
-    const ceiling = ceilingFromTaps(live);
+    const ceiling = ceilingFromTaps(live, fullMeterTaps);
     return {
       started: this.started,
       live,
       ceiling,
       grade: gradeOf(ceiling),
-      meter: Math.min(1, live / BALANCE.mining.fullMeterTaps),
+      meter: Math.min(1, live / fullMeterTaps),
       msUntilReady: this.msUntilReady(t),
     };
   }
