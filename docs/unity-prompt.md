@@ -24,7 +24,7 @@ Carry out that prompt in the Unity project that is open in the Editor.
 
 REPO = <path to facetfall>
 UNITY_PROJECT = <path to the Unity project>
-TARGET = desktop first, touch input ready
+TARGET = phones first (Android and iPhone), Steam later
 ```
 
 It is a big job, so it is split into phases and will take more than one session. To go on in a new session:
@@ -113,7 +113,12 @@ Work like this:
   so that they can be redrawn by hand.
 - **Same content:** 20 species, 20 cuts, 6 metals, 12 pieces of jewellery, 5 shafts, 9 tools, 6 ranks, 16 clients, a logbook
   of 400 entries.
-- **Out of scope:** online features, importing saves from the web version, the two-tabs check, and people as characters.
+- **Phones first, Steam later.** Touch and mouse both work from the start, and portrait and landscape too. Anything that
+  belongs to one store stays behind one interface (section 10).
+- **Free, with a shop that only sells looks. No ads,** not even voluntary ones: Steam does not allow rewards for watching
+  them.
+- **Out of scope:** online features, a server, importing saves from the web version, the two-tabs check, and people as
+  characters.
 
 If something is still open, choose the simplest option that plays like the 2D game, write it in `Docs/PROGRESS.md`, and go
 on. Ask me only when a wrong guess would cost a lot of work.
@@ -124,6 +129,7 @@ on. Ask me only when a wrong guess would cost a lot of work.
 Assets/Facetfall/
   Core/          the rules, a port of REPO/src/core; asmdef with "No Engine References" on
   Game/          MonoBehaviours: bootstrap, rooms, benches, input, cameras, effects, audio
+  Shop/          purchases and looks: the interface, one class per store, the looks themselves
   UI/            UXML, USS and their controllers
   Editor/        builders for meshes, textures, materials, prefabs, rooms and icons
   Art/           Meshes/ Textures/ Materials/ Shaders/ Prefabs/ (all but the shaders made by the builders)
@@ -227,6 +233,9 @@ vertices. Slightly oversized shapes with clean outlines, never thin or fussy. Th
 **Materials:** make the 49 from the asset list, each with a pixel-art texture. URP Simple Lit does for everything but gems,
 molten metal and lamps.
 
+Rooms and tools get their materials from one **look table** (a ScriptableObject: material name → material). A look from the
+shop is another table for the same models. Use it from phase 2 on, even though there is only one look then.
+
 **Pixel-art textures.** These rules make them look like one set:
 
 - **Small and tileable:** 32×32 or 64×64 pixels, 128×128 for the rock wall.
@@ -264,7 +273,8 @@ bloom and a soft vignette. Smelt and Cast get flickering firelight.
 **Cameras:** perspective, field of view about 35°. The work piece fills the middle third of the screen. Gems lie with their
 flat top towards the camera, tilted about 25°, so that both outline and depth show. Add a second framing for portrait.
 
-**Budgets:** gems 40–250 triangles, props 50–800, a room under 40,000 in all. 60 fps on a mid-range laptop.
+**Budgets:** gems 40–250 triangles, props 50–800, a room under 40,000 in all. 60 fps on a mid-range phone.
+Bloom and shadows can be turned down in the menu.
 
 **Rooms** (nine for fifteen screens):
 
@@ -304,7 +314,7 @@ flat top towards the camera, tilted about 25°, so that both outline and depth s
 Use UI Toolkit, over the 3D view. Take texts from `REPO/src/ui/views/`, `wants.ts` and `names.ts` so that nothing is lost.
 
 - **Always there:** six tabs (Mine, Lapidary, Forge, Market, Guild, Collection), coins, and a menu (sound, reduced motion,
-  show tips again, reset save with a confirmation).
+  graphics quality, show tips again, shop, reset save with a confirmation).
 - **Workshops:** a hanging wooden sign lists the benches with the number of things waiting at each. Lapidary: Smash, Cut,
   Polish. Forge: Crush, Grind, Sieve, Separate, Smelt, Cast, Set. The tab opens the last bench, or one with work on it.
 - **Every bench:** the name of what is on it, its score and grade or the metal left, one line that says what to do next, and
@@ -337,7 +347,78 @@ swinging and flying parts.
 - Write to a temporary file first and then replace the old one.
 - A damaged item costs only that item. If the file cannot be read at all, keep a copy, start fresh and tell the player.
 
-## 10. Phases
+## 10. Shop
+
+The game is free. The shop sells **looks only**: nothing in it changes a score, a price, a chance, a speed or the number of
+coins. Never sell coins, geodes, tools, shafts, stars or a way to undo a mistake, and never sell a random result.
+
+Start with three items. Each one is bought once and kept for good (a *non-consumable*):
+
+| ID | Item | What it is |
+|---|---|---|
+| `supporter_pack` | Supporter pack | A golden look for the pickaxe and the hammer, and a thank-you banner in the guild hall |
+| `look_winter` | Winter workshop | Other textures for walls, floors, wood, cloth and lamps in all nine rooms |
+| `look_royal` | Royal workshop | The same, in dark blue, marble and gold |
+
+A look changes textures and light colours, never a model. It leaves alone everything that tells the player something: gems,
+ores, metals, the rock of each shaft, and the timing bar.
+
+### How it is built
+
+```csharp
+public interface IShop
+{
+    IReadOnlyList<ShopItem> Items { get; }   // id, name, price as the store writes it (or null), owned
+    bool Owns(string id);
+    Task<BuyResult> Buy(string id);          // Bought, Pending, Cancelled, Failed, AlreadyOwned
+    Task Restore();
+    event Action Changed;
+}
+```
+
+| Class | Used for | How |
+|---|---|---|
+| `FakeShop` | Editor and tests | Acts out every result on demand: bought, cancelled, failed, pending, offline, refunded |
+| `UnityIapShop` | Android, iPhone | Unity IAP 5 (`com.unity.purchasing`) |
+| `SteamShop` | Steam, later | One DLC per item. Leave it as a stub that says it is not available. |
+
+- `Core` knows nothing about the shop. The rest of the game only asks `Owns(id)` and which look is chosen.
+- **The store decides what is owned**, not the save file. Ask it at every start. Remember the last answer in a small file of
+  its own, for when the player is offline. No answer, or an empty one while offline, does not mean *not owned*.
+- The save file only keeps **which look is chosen**. If that look is no longer owned, after a refund for example, use the
+  normal look. *Reset save* never touches purchases.
+- Give an item only after the store reports the purchase, and then confirm it with the store. Google refunds purchases that
+  are never confirmed.
+- A purchase can stay **pending**, for example when a parent has to approve it. Say so, let the player go on, and give the item
+  when the approval comes, also after a restart.
+- Keep each store's code and package out of builds for other stores, with assembly definitions and define symbols.
+
+**Unity IAP 5**, names as of December 2026 (check them against the installed version, newer ones may offer
+`PurchasingController`): get the `StoreController` from `UnityIAPServices.StoreController()`, then `Connect`,
+`FetchProducts` and `FetchPurchases`. Buy with `PurchaseProduct`. In `OnPurchasePending`, give the item and call
+`ConfirmPurchase`. Also handle `OnPurchaseFailed` and `OnPurchaseDeferred`. `RestoreTransactions` is for Apple.
+
+**Steam**, for later: each item becomes a DLC with its own app ID. Check it with `ISteamApps::BIsSubscribedApp` and open its
+page with `ISteamFriends::ActivateGameOverlayToStore`. This needs no server. Steam's in-game purchase API does, so do not
+use that one.
+
+### The shop screen
+
+- A button in the menu, and nowhere else. No pop-ups, no timers, no "last chance", no red dots.
+- Each item can be tried on in the real room before buying.
+- Show the real price, exactly as the store gives it. Never write a price in the code. On Steam the button says *View on
+  Steam*.
+- Say what the player gets, that it only changes looks, and that it is bought once.
+- *Restore purchases* is always there on iPhone; Apple requires it.
+- Without a connection the shop says so, and the game plays on as normal.
+
+### What I do myself
+
+Do not make accounts, accept agreements, publish anything or spend money. Write these steps for me in `Docs/SHOP-SETUP.md`:
+developer accounts, tax and bank details, making the three products with the same IDs and a price, test accounts, and how to
+test on a phone.
+
+## 11. Phases
 
 Do them in order. A phase is finished when everything under *Done when* is true and you have checked it yourself. Then update
 `Docs/PROGRESS.md`, commit if the project is a git repository (do not push), and go on to the next phase.
@@ -376,11 +457,18 @@ of the five mine walls.
 *Done when:* every screen has been compared with its 2D reference, at 1920×1080 and at 1080×1920, and no texture is blurred,
 stretched or in another pixel size.
 
-**Phase 8 – Final check.** A PlayMode test that plays the worked example through the real input path, a profile of the
+**Phase 8 – Shop.** Everything in section 10, with the three items, the shop screen, `FakeShop`, `UnityIapShop` and
+`Docs/SHOP-SETUP.md`.
+*Done when:* tests with `FakeShop` cover buying, cancelling, failing, a pending purchase that comes through after a restart,
+restoring, being offline and a refund; both looks have been checked in all nine rooms; and a test plays the same game with
+and without everything bought and gets the same scores and coins. Buying in the real store can only be tested by me, on a
+phone. Say clearly that this is still open.
+
+**Phase 9 – Final check.** A PlayMode test that plays the worked example through the real input path, a profile of the
 heaviest room, and a build for the target platform.
 *Done when:* the build starts and runs, all tests are green, and the console is free of errors and warnings from our code.
 
-## 11. How to report
+## 12. How to report
 
 - After each phase: what works now, screenshots, test results with numbers, and what is still open. Keep it short.
 - Say plainly what does not work or was not checked. Never call something done that you have not seen running.
