@@ -1,7 +1,7 @@
 # Prompt: Facetfall in low-poly 3D, in Unity, through Unity MCP
 
 This file is a prompt for an AI coding agent that controls the Unity Editor through MCP. It builds a 3D version of this
-game with the same rules.
+game with the same rules. The models are low poly, and their materials use pixel-art textures in the style of the 2D game.
 
 ## How to use it
 
@@ -40,7 +40,8 @@ Go on with the first phase that is not finished.
 
 You are a senior Unity developer and technical artist. Rebuild **Facetfall**, a finished 2D browser game, as a low-poly 3D
 game in the open Unity project, using the Unity MCP tools. The rules, numbers and content stay the same. Only the
-presentation changes: pixel art becomes 3D models, lights and cameras.
+presentation changes: flat sprites become low-poly 3D models with lights and cameras. **The pixel-art style stays, in the
+textures: every model is low poly, and every material looks like pixel art.**
 
 **The game in one paragraph.** The player taps a mine wall for a sealed geode, smashes its shell, cuts the gem facet by
 facet on a timing bar, polishes it through three grits, and sells or keeps it. At the forge they turn raw ore into metal in
@@ -59,7 +60,8 @@ back.
 | `REPO/README.md` | How each screen plays, in words |
 | `REPO/docs/3d-assets.md` | Every model and material, with colours |
 | `REPO/src/ui/views/` | What each screen shows and says, including all texts |
-| `REPO/src/assets/`, `REPO/design/gem-game-design/reference/` | How things look. Look at the images before you model a prop or a room. |
+| `REPO/src/assets/`, `REPO/design/gem-game-design/reference/` | How things look. Look at the images before you model or texture a prop or a room. |
+| `REPO/art-src/` | The colour ramps and the pixel patterns (bricks, planks, rock, dithering) behind the 2D art, in Python |
 
 Do not change anything in `REPO`. If you cannot read it, stop and say so; do not guess the rules.
 
@@ -104,8 +106,11 @@ Work like this:
 - **Unity 6, URP, Input System, UI Toolkit.** Add `com.unity.nuget.newtonsoft-json` for saves and
   `com.unity.test-framework` for tests, if they are not there.
 - **One scene**, `Main.unity`, with nine rooms as prefabs. Only the active room is switched on.
-- **All models are made in code** by the builders, so no outside files are needed. Each one is a prefab with the name from
-  the asset list, so that a hand-made FBX can replace it later without touching code.
+- **Low-poly models with pixel-art textures.** Section 7 says how. It is not a filter: the game renders at full resolution,
+  so the edges of the models are sharp and only the textures are made of pixels.
+- **All models and textures are made in code** by the builders, so no outside files are needed. Each model is a prefab with
+  the name from the asset list, so that a hand-made FBX can replace it later without touching code. Textures are PNG files,
+  so that they can be redrawn by hand.
 - **Same content:** 20 species, 20 cuts, 6 metals, 12 pieces of jewellery, 5 shafts, 9 tools, 6 ranks, 16 clients, a logbook
   of 400 entries.
 - **Out of scope:** online features, importing saves from the web version, the two-tabs check, and people as characters.
@@ -120,8 +125,8 @@ Assets/Facetfall/
   Core/          the rules, a port of REPO/src/core; asmdef with "No Engine References" on
   Game/          MonoBehaviours: bootstrap, rooms, benches, input, cameras, effects, audio
   UI/            UXML, USS and their controllers
-  Editor/        builders for meshes, materials, prefabs, rooms and icons
-  Art/           Meshes/ Materials/ Shaders/ Prefabs/ (made by the builders)
+  Editor/        builders for meshes, textures, materials, prefabs, rooms and icons
+  Art/           Meshes/ Textures/ Materials/ Shaders/ Prefabs/ (all but the shaders made by the builders)
   Tests/EditMode/  ported rule tests and asset checks
   Tests/PlayMode/  the play-through
   Scenes/Main.unity
@@ -213,21 +218,45 @@ Things that are easy to forget:
 
 ## 7. Look
 
-**Style:** chunky, readable low poly. Flat shading with hard edges, so give every face its own vertices. No textures on
-props; colour comes from materials. Slightly oversized shapes with clean outlines, never thin or fussy.
+**Style:** chunky, readable low-poly models with pixel-art textures. Flat shading with hard edges, so give every face its own
+vertices. Slightly oversized shapes with clean outlines, never thin or fussy. The shape comes from the mesh, the detail
+(wood grain, brick seams, rock, scratches) from the pixels.
 
 **Mood:** a dark, cosy workshop. Deep purple shadows, warm lamp light, and gems as the brightest things on screen.
 
-**Materials:** make the 49 from the asset list. URP Simple Lit does for everything but gems, molten metal and lamps.
+**Materials:** make the 49 from the asset list, each with a pixel-art texture. URP Simple Lit does for everything but gems,
+molten metal and lamps.
+
+**Pixel-art textures.** These rules make them look like one set:
+
+- **Small and tileable:** 32×32 or 64×64 pixels, 128×128 for the rock wall.
+- **Few colours:** one ramp of 5 to 8 tones per material, with hard steps and light dithering between them. No smooth
+  gradients and no blur. The ramps are in `art-src/`: `scenes.py` (`ROCK`, `WOODR`, `STEEL`, `STONEW`, `VELVET`, `AWN_R`,
+  `AWN_C`), `items.py` (`METAL`, `CHALK`) and `metals.py` (more metals, and `HOST` and `VEIN` for ore).
+- **Patterns:** port the ones in `art-src/scenes4.py` (`bricks`, `plank`, `rockv`) and the dithering of `quant` in
+  `art-src/core.py`. PNGs from `src/assets/` may be copied where they fit, such as the five rock walls and the felt.
+- **Import settings:** filter mode *Point*, compression *None*, no mipmaps, wrap mode *Repeat*.
+- **One pixel size everywhere.** Start with 10 texture pixels per unit; at the scale of the facet table that is one pixel of
+  the 2D art. If it looks too coarse, double it for everything. Never mix sizes, and never scale a textured prefab to
+  resize it: change its mesh.
+- **UVs:** project each face flat, line it up with the pixel grid, and do not stretch or rotate the pixels.
+- **Light stays out of the texture.** Paint grain, seams, wear and thin edge highlights, and leave light and shadow to Unity.
+- **Moving surfaces** (fire, molten metal, water, froth) move in steps of whole pixels, at 8 to 12 frames per second.
+- **Particles** are small flat squares or cubes, as large as one texture pixel.
+- Use MSAA for the edges of the models. Do not use TAA or FXAA, because they blur the pixels.
 
 **Gem shader** (`Facetfall/Gem`, written in HLSL for URP). Keep it opaque and fake the depth: real transparency and
 refraction are slow and sort badly. It needs:
 
-- a base, a deep and a highlight colour (take three of the six tones in `GEM_PALETTES`, `src/generated/masks.ts`)
-- a bright rim and per-face glints that change as the gem turns
-- a dull look, blended to shiny with the polish mask
-- patterns from **object-space position**, so that they work on all 20 cuts without UVs: agate bands, lapis flecks, turquoise
-  veins, opal patches, moonstone sheen, labradorite flash, tourmaline's pink core and green rim, moissanite sparks
+- the six tones of the species in `GEM_PALETTES` (`src/generated/masks.ts`): work out how bright a spot is and pick a tone in
+  hard steps, dithered on the pixel grid
+- a pixel grid from **object-space position**, in the same pixel size as the textures, so that it works on all 20 cuts without
+  UVs and sticks to the gem when it turns
+- a bright rim and per-face glints that change as the gem turns, also in whole pixels
+- a dull look, changed to shiny pixel by pixel with the polish mask
+- patterns on that same grid: agate bands, lapis flecks, turquoise veins, opal patches, moonstone sheen, labradorite flash,
+  tourmaline's pink core and green rim, moissanite sparks. Their extra colours are at the top of `art-src/crystals.py`
+  (`FIRE`, `MATRIX`, `PYRITE`, `MOON_GLOW`, `LABRADOR_FLASH`, `WATERMELON` and so on).
 
 **Light:** per room one warm key light with shadows, up to three small lamps, and dim purple ambient light. Add light
 bloom and a soft vignette. Smelt and Cast get flickering firelight.
@@ -288,7 +317,10 @@ Use UI Toolkit, over the 3D view. Take texts from `REPO/src/ui/views/`, `wants.t
 - **First-time tips** for every bench. Click or tap anywhere useful; Space and Enter work for the hold button.
 - **Icons** for gems, ore, metal and jewellery are photos of the prefabs, taken by an editor script or on demand and cached.
 - **Colours:** background `#07050c`, panel `#17111f`, text `#ede6f5`, muted text `#a99cc4`, gold `#f2c14e`, good `#7ee08a`,
-  bad `#ff8a90`. Use a clean, rounded font with an open licence instead of the pixel fonts.
+  bad `#ff8a90`.
+- **Pixel style here too:** the fonts of the 2D game, Silkscreen for labels and Pixelify Sans for names and text (both on
+  Google Fonts, with an open licence), and the frames, buttons and bars from `REPO/src/assets/ui_*.png` as 9-slice images,
+  scaled by whole numbers. If you cannot get the font files, use the default font and say so.
 
 **Feel:** every action answers at once with movement, particles and sound: swings, flying chips, cracks, dust, sparks, a
 glow on perfect facets, coins that count up, a small show for very rare gems. With *reduced motion* on, leave out shaking,
@@ -319,8 +351,10 @@ tests of pixel art and of the web interface.
 *Done when:* all check values and the worked example in section 5 are tests, and every test is green.
 
 **Phase 2 – One gem, start to finish.** Build Mine, Smash, Cut and Polish at final quality with one shell, the ruby, the
-round cut, the tools they need and the timing bar. Include the gem shader, light, cameras, effects and sound.
-*Done when:* I can mine, smash, cut, polish and sell a ruby in Play mode.
+round cut, the tools they need and the timing bar. Include the pixel-art textures, the gem shader, light, cameras, effects
+and sound.
+*Done when:* I can mine, smash, cut, polish and sell a ruby in Play mode, and a close-up screenshot of each bench shows
+sharp, square texture pixels of the same size on every model, the gem included.
 **Stop here.** Show me screenshots of all four benches and ask whether the look and feel are right. This is the one planned
 stop, because everything after it copies this style.
 
@@ -339,7 +373,8 @@ of the five mine walls.
 *Done when:* a test climbs from Apprentice to Royal jeweller, and the guild room shows the orders and the kept masterpieces.
 
 **Phase 7 – Finish.** The remaining decoration, sound, effects, transitions, reduced motion, portrait framing and touch.
-*Done when:* every screen has been compared with its 2D reference, at 1920×1080 and at 1080×1920.
+*Done when:* every screen has been compared with its 2D reference, at 1920×1080 and at 1080×1920, and no texture is blurred,
+stretched or in another pixel size.
 
 **Phase 8 – Final check.** A PlayMode test that plays the worked example through the real input path, a profile of the
 heaviest room, and a build for the target platform.

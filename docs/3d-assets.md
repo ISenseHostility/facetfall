@@ -2,10 +2,13 @@
 
 Every model needed for a low-poly 3D version of Facetfall, with its materials and a short description.
 
+**Style: low-poly models with pixel-art textures.** The shapes are simple 3D meshes with flat shading. The materials look
+like the pixel art of the 2D game. See [Texture style](#texture-style).
+
 **About 122 models and 49 materials.** The number stays low because gems and jewellery share meshes: 20 cuts × 20 gem
 materials covers all 400 gems, and 13 castings × 6 metals covers all the metalwork.
 
-Hex codes are mid-tones from the palettes in `art-src/`. Use flat shading everywhere.
+Hex codes are mid-tones from the palettes in `art-src/`. The textures use the whole ramp around them, from dark to light.
 
 | Part | Models |
 |---|---|
@@ -16,6 +19,29 @@ Hex codes are mid-tones from the palettes in `art-src/`. Use flat shading everyw
 | [5. Rooms and decoration](#5-rooms-and-decoration-28) | 28 |
 
 ## Materials
+
+### Texture style
+
+- Small tileable textures, 32×32 or 64×64 pixels (128×128 for the rock wall), with 5 to 8 tones per material.
+- Hard steps between the tones, with light dithering. No smooth gradients and no blur.
+- The same pixel size on every model, so nothing looks finer or coarser than the rest.
+- In Unity: filter mode *Point*, compression *None*, no mipmaps.
+- Light and shadow come from the 3D lights. The texture only holds the pattern.
+
+| Material | Pixel pattern |
+|---|---|
+| Wood | Planks with grain, dark seams and a few knots |
+| Steel | Nearly plain, with lighter edge pixels and a few scratches |
+| Stone, geode shell | Soft speckles and small cracks |
+| Cloth | Woven dither; stitches along the edges of the felt |
+| Painted | Plain, with a lighter and a darker tone at the edges |
+| Glass, Water | Two or three tones with a few highlight pixels |
+| Glow, molten metal | Yellow to orange blotches that move in whole pixels |
+| Metals | Three or four tones in broad bands, with small bright pixels |
+| Ores | Speckled rock with clusters of vein pixels |
+| Rocks | Chunky stones with dark gaps, as in the 2D mine wall |
+| Bricks | Rows of bricks with dark seams and a few lighter bricks |
+| Gems | The six tones of the species in hard steps, with pixel glints |
 
 ### Shared (8)
 
@@ -266,7 +292,7 @@ the furnace.
 - **Flush settings:** the metal rim follows each gem's outline, flaws included. Generate it in code, or it takes about 20
   extra models.
 - **Patterned gems:** agate, lapis, turquoise, opal, labradorite, moonstone and tourmaline need a pattern that works on all
-  20 cuts. A position-based shader avoids unwrapping each one.
+  20 cuts. A position-based shader avoids unwrapping each one. Snap it to the pixel grid, so that it matches the textures.
 
 ## Where to start
 
