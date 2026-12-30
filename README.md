@@ -412,7 +412,7 @@ src/generated/   masks and palettes written by the asset script
 art-src/         asset generators (working copies)
 design/          original handoff, unchanged
 docs/            asset list and Unity prompts for a low-poly 3D version: the game, then menus, saves and
-                 extras, then the free start and the full game
+                 extras, then a 3D interface, then the free start and the full game
 tests/           Vitest suite
 scripts/e2e.cjs  browser play-through
 ```
