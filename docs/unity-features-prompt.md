@@ -1,6 +1,6 @@
 # Prompt: menus, saves, daily gem and more for the 3D version
 
-This file is a prompt for an AI coding agent that controls the Unity Editor through MCP. It adds twelve things to the
+This file is a prompt for an AI coding agent that controls the Unity Editor through MCP. It adds eleven things to the
 **existing** 3D version of Facetfall, the one built with [`unity-prompt.md`](unity-prompt.md):
 
 | Asked for | Section |
@@ -16,7 +16,6 @@ This file is a prompt for an AI coding agent that controls the Unity Editor thro
 | Royal commissions | [12](#12-royal-commissions) |
 | Guided tutorial | [13](#13-guided-tutorial) |
 | Gem of the day | [14](#14-gem-of-the-day) |
-| Online leaderboard, one for all platforms | [15](#15-leaderboards) |
 
 ## How to use it
 
@@ -65,22 +64,20 @@ those.
   them. All new numbers go in `Balance`.
 - Content comes from the editor builders, so that it can be built again. Never edit scenes, prefabs or assets as text.
 - After every visual change, take a screenshot in landscape and in portrait and look at it.
-- Do not use paid services or the Asset Store; Unity Leaderboards (section 15) is the one service that comes in. Do not make
-  accounts, publish anything or spend money.
+- Do not use paid services or the Asset Store. Do not make accounts, publish anything or spend money.
 - If something is open, choose the simplest option, write it in `Docs/PROGRESS.md` and go on. Ask me only when a wrong guess
   would cost a lot of work.
 
 ## 3. What changes, and what must stay the same
 
-**These lines of the first prompt no longer hold:** "out of scope: online features" (a leaderboard comes in, still without a
-server of our own), and one save file (there are three now).
+**One thing in the first prompt no longer holds:** there are three save files now instead of one.
 
 **These still hold, and the new features must not break them:**
 
 - Speed sets potential, care preserves it. **Nothing ever adds points to a gem.** No reward, streak or rank does.
 - The worked example still gives the same result: 63 live taps → 90, then 85, 77 and 71, and a ruby that sells for 1245.
-- The shop sells looks only. Titles, trophies and decorations are **earned and never sold**. Nothing in the shop helps on a
-  leaderboard.
+- **No online features** apart from the shop: no leaderboard, no accounts, no server. The gem of the day works offline.
+- The shop sells looks only. Titles, trophies and decorations are **earned and never sold**.
 - No ads, no red dots for the shop, no countdowns, no "come back or lose it".
 - Old saves load, with everything in them.
 - The effects never delay the player: the times in `balance.ts` stay as they are.
@@ -95,10 +92,13 @@ Three slots, each with its own coins, rank, logbook and everything else.
 | File in `Application.persistentDataPath` | Holds | Goes to Steam Cloud |
 |---|---|---|
 | `facetfall.slot1.json` to `slot3.json` | One workshop each | Yes |
-| `facetfall.profile.json` | What belongs to the player: the last slot played, results of the gem of the day, scores that still have to be sent | Yes |
+| `facetfall.profile.json` | What belongs to the player: the last slot played, results of the gem of the day | Yes |
 | `facetfall.settings.json` | Settings of this device (section 6) | No |
 
 The shop keeps its own file, as it is now.
+
+Steam Cloud is for later and needs no code: only keep the files apart like this. The company and product name in the Player
+Settings decide the save folder, so **they must not change after release**. Write that in `Docs/PROGRESS.md`.
 
 **New in a slot:** `name`, `playMs`, `savedAt`, `streak`, `tutorial`, `pinnedGoal`, `title`, `decor`, `court`, `helper`. Raise
 the version of the save by one and add a step to the migration that fills these in.
@@ -128,14 +128,13 @@ No new models are needed.
 | Continue | Opens the last slot. Name and rank are under it. Hidden on a first start. |
 | Workshops | The slot screen. On a first start it is called *New workshop*, is the main button, and starts slot 1 with the tutorial. |
 | Gem of the day | Section 14. Says *Not played yet* or shows today's result. |
-| Leaderboards | Section 15 |
 | Settings | Section 6 |
 | Shop | Only if the project has the shop |
 | Credits | The game, the fonts and their licence, the packages used |
 | Quit | Only on a computer |
 
 - The first frame that reacts to input comes within 3 seconds on a phone. Load rooms after that.
-- **In the game**, the ≡ menu gets *Resume*, *Settings*, *Leaderboards*, *Main menu*, and keeps the shop button. *Main menu*
+- **In the game**, the ≡ menu gets *Resume*, *Settings*, *Main menu*, and keeps the shop button. *Main menu*
   saves first and needs no confirmation.
 - Escape on a computer and Back on Android close the top window; with nothing open they open the ≡ menu. In the main menu Back
   leaves the app.
@@ -164,7 +163,6 @@ settings file. Each tab has *Back to default*. Show only what works on this devi
 | | Frame rate, phones only | 30, **60** |
 | Game | Show the next goal | **On**, off |
 | | Vibration, phones only | **On**, off |
-| | Online boards, and what goes with it (section 15) | On, **off until the player says yes** |
 | | Play the tutorial again, Show tips again | Buttons |
 | Accessibility | Reduced motion | **As the system says where Unity can tell, else off** |
 | | Text size | **100**, 125, 150% |
@@ -402,7 +400,7 @@ Crush → Grind → Sieve → Separate → Smelt → Cast → deliver. One step 
 - **Skip** asks once, ends the chapter and lets the gem or lump stay where it is.
 - A save that has mined before has chapter 1 done; one that has smelted has chapter 2 done.
 - **Play the tutorial again** (settings) runs in a **practice workshop**: a second `Game` that keeps its save in memory only.
-  Nothing in it reaches the slots, the logbook or the leaderboards. Show *Practice* at the top.
+  Nothing in it reaches the slots or the logbook. Show *Practice* at the top.
 - The first-time tips stay for benches the tutorial has not shown. Mark the ones it covered as seen.
 - Test every step on a phone in portrait, with the largest text.
 
@@ -462,142 +460,7 @@ Leave out the last line without mistakes; after going back a pad add *1 step bac
 copied text: the fonts of the game do not have them. Keep the phone's share menu behind an interface, `IShare`: an intent on
 Android, a small native plugin on iPhone, and only copying elsewhere.
 
-**For the leaderboard**, many players will reach 100. Facets on the **middle step of the green** break ties:
-`value = score × 100 + floor(99 × middle hits / facets)`. The example above, with 5 middle hits, gives 8741. Show the middle hits
-in the result as *5 dead centre*. The score itself does not change.
-
-## 15. Leaderboards
-
-**One board for everybody**, on Android, iPhone and computers, with **Unity Leaderboards**. Everyone gets the same gem of the day,
-so everyone belongs on the same list. It needs no server of our own. Everything goes through one interface, like the shop:
-
-```csharp
-public interface ILeaderboards
-{
-    BoardState State { get; }                  // Off, Offline, Ready
-    void Submit(string board, int value);      // keeps the best; sends it later when offline
-    Task<BoardPage> Read(string board, BoardView view);   // AroundMe, Top
-    event Action Changed;
-}
-```
-
-| Class | Used for |
-|---|---|
-| `FakeLeaderboards` | Editor and tests: other players, empty, slow, offline, refused, a board that was just emptied |
-| `UnityLeaderboards` | The real thing, on every platform |
-
-When the boards are off or cannot be reached, the screen shows the player's own best results and says why.
-
-### The boards
-
-| Board | ID | Value, highest first | Emptied |
-|---|---|---|---|
-| Gem of the day | `day_0` to `day_6` | As in section 14 | Every 7 days |
-| Royal commissions | `royal` | Highest number delivered in one slot | Every 30 days |
-| Logbook | `logbook` | `cuts × 100000 + sum of all best scores`, for the best slot | Every 30 days |
-
-**Seven boards take turns for the gem of the day**, because a game cannot make new boards by itself: the board is `day_` and
-`day % 7`. So `day_0` is Thursday and `day_4` is Monday. Each is emptied at **09:00 UTC on the day before its date**, just before
-that date begins anywhere on earth. Every time zone can then play its whole day, and there are more than four days left to send a
-result from a phone that was offline.
-
-**Check before sending a day.** Ask the service when this board is emptied next (`GetVersionsAsync`, `NextReset`). It must be
-09:00 UTC on the sixth day after the date of the gem, give or take a minute. If not, the clock of the device is wrong or the result
-is too late: keep it as an own result and do not send it. For 4 January 2027 that moment is 10 January 2027, 09:00 UTC.
-
-**`royal` and `logbook` are emptied too**, so that they show who is playing now, and players who left or deleted their data
-disappear by themselves. The game knows its own values from the saves. At every start it compares them with
-`GetPlayerScoreAsync` and sends what is missing or better.
-
-Write each board as a `.lb` file; the file name is the ID. This is `day_4.lb`:
-
-```json
-{
-  "$schema": "https://ugs-config-schemas.unity3d.com/v1/leaderboards.schema.json",
-  "Name": "Gem of the day, Monday",
-  "SortOrder": "desc",
-  "UpdateType": "keepBest",
-  "ResetConfig": { "Start": "2027-01-10T09:00:00Z", "Schedule": "@every 168h" }
-}
-```
-
-- `Start` is the first such moment after the boards go online. Use `@every 168h` and `@every 720h` and no cron times: the
-  documentation does not say in which time zone those run.
-- No archives: old results are not shown anywhere, so do not keep them.
-- Check the field names against the schema. A board that exists cannot always be changed, so get it right in *development* first.
-
-### The screen
-
-- Tabs: *Today*, *Yesterday*, *Royal commissions*, *Logbook*. It opens on *Around me*, with *Top 100* next to it.
-- A row has rank, name and value in words (*87, 5 dead centre*; *312 cuts*). The player's own row stands out. Say *Place 12 of 340*
-  if the service gives a total. Check whether it counts ranks from 0, and show them from 1.
-- There is no friends list. Friends compare with the shared text of section 14.
-- The game never waits for the board. Failing is not an error the player has to close.
-- Practice workshops never send anything.
-- **Scores can be faked**, because they come from the player's own device. That is why the screen opens on *Around me*. Leave out
-  rows that cannot exist: over 10099 for a day, over 40040000 for the logbook.
-
-### Names and privacy
-
-- **Ask first.** Nothing is sent, and nobody is signed in, before the player says yes to: *Join the online boards? Other players see
-  your name and your scores.* Ask it the first time the leaderboards are opened, not before. *No* is fine, and can be changed in the
-  settings.
-- **Names are never typed.** The game makes them from a list of 40 friendly words and the 20 gems, such as *Quiet Garnet*. The
-  player gets three to choose from and *Three others*. No filter for bad words is needed then. Send it with
-  `UpdatePlayerNameAsync` without the space (`QuietGarnet`); the service adds a number such as `#12345`.
-- **Never trust a name that comes in.** If it is not made of our two lists, show *Unknown jeweller*. Show it as plain text,
-  without rich text tags.
-- **Delete my online data** in the settings: explain, ask once, then call `DeleteAccountAsync`, forget the name and switch the boards
-  off. That does not take the scores off the boards; they go when a board is emptied. Say so: *Your scores disappear within
-  30 days.*
-- Players are signed in anonymously, with nothing to fill in. After installing again they are a new player. That costs little,
-  because the boards are emptied and the game sends its best values again.
-
-New lines on the *Game* tab of the settings: *Online boards* (on, **off** until the player says yes), *Choose another name*, and
-*Delete my online data*. The last two only show when the boards are on.
-
-### Unity's services
-
-- **Packages:** `com.unity.services.leaderboards` (2.4.1 in December 2026), `com.unity.services.authentication` (3.9.1) and
-  `com.unity.services.deployment`. Check the newest versions, and the names below against the installed ones.
-- **Start:** `UnityServices.InitializeAsync` once, in one class for the whole game. If the shop starts it already, use that. Then
-  `SignInAnonymouslyAsync`, only after a yes. It signs in the same player again after a restart.
-- **Calls:** `AddPlayerScoreAsync`, `GetPlayerScoreAsync`, `GetPlayerRangeAsync` for *Around me*, `GetScoresAsync` for *Top 100*,
-  `GetVersionsAsync`.
-- **Limit:** 60 requests per minute for each player. Keep a page for a minute before asking again, and after a 429 wait as long as
-  the answer says. Send again at the next start and every few minutes, never in a tight loop.
-- **Environments:** the Editor and test builds use `development`, release builds `production`
-  (`InitializationOptions.SetEnvironmentName`). A test score must never reach the real boards.
-- **Messages from Unity (Digital Services Act):** a game that uses Unity's sign-in must show them. After signing in, compare
-  `LastNotificationDate` with the last one read and show what `GetNotificationsAsync` gives. When signing in is refused, show the
-  `Notifications` of the `AuthenticationException`.
-- Only `UnityLeaderboards` and the class that starts the services may use these packages. The game has to work fully without them,
-  also when Unity stops the service or starts asking money for it.
-
-### What I do myself
-
-You cannot do these, because they need my accounts. Write them for me as steps in `Docs/ONLINE-SETUP.md`:
-
-- Make a project in the Unity Cloud Dashboard, link it in *Project Settings → Services*, and add the environment `development`.
-- Put the boards online with *Services → Deployment*, first in `development`, then in `production`, and check there that the next
-  reset of each board is right.
-- What Unity's services cost. Leaderboards is *free for a limited time*, so look at the pricing page before release.
-- A privacy policy, and the answers for the privacy forms of the App Store and Google Play: an anonymous player ID, a made-up
-  name and scores. Write a first version of both for me to check.
-
-Until the project is linked, test with `FakeLeaderboards` and say that the real boards are not tested. Once it is linked, send one
-result to `development` and read it back.
-
-### Steam, later
-
-The Steam build uses the same boards. Do not add Steam packages now. Write in `Docs/STEAM-SETUP.md` what is needed then:
-
-- **Steam Cloud** for the saves. Auto-Cloud needs no code: give the exact folder and file patterns for the slots and the profile, and
-  leave out the settings and the shop. Company and product name in the Player Settings decide the save folder, so **they must not
-  change after release**.
-- **Signing in with Steam**, which Unity's service supports, so that somebody with two computers is one player on the boards.
-
-## 16. Phases
+## 15. Phases
 
 In this order. A phase is finished when everything under *Done when* is true and you have checked it yourself. Then update
 `Docs/PROGRESS.md`, commit if the project is a git repository (do not push), and go on.
@@ -639,23 +502,16 @@ end; and skipping and restarting work at every step.
 *Done when:* the table of dates is a test, a gem survives a restart after every blow and facet, tools of the slot make no
 difference, and the shared text is exactly right.
 
-**Phase 8 – Leaderboards.** Section 15.
-*Done when:* tests cover the board and the reset moment for every day of a year in time zones from UTC−12 to UTC+14, a clock that
-is a week ahead, a result that is too late, a worse score, being offline and sending later, a board that was emptied, and the
-limit on requests; a test shows that nothing goes online before the player says yes; and the game plays as normal without a
-connection.
-
-**Phase 9 – Final check.** All tests, the worked example, and a whole evening of play in fast motion: a new workshop, the tutorial,
+**Phase 8 – Final check.** All tests, the worked example, and a whole evening of play in fast motion: a new workshop, the tutorial,
 the first rank, Pip, a second slot, the gem of the day. Every new screen at 1920×1080, 1280×800, 1080×1920 and 720×1280. Builds
 for a computer and for Android.
 *Done when:* both builds start and run, the tests are green, the console is free of errors and warnings from our code, and
 everything in section 3 that must stay the same has been checked.
 
-## 17. How to report
+## 16. How to report
 
 - After each phase: what works now, screenshots, test results with numbers, and what is still open. Keep it short.
-- Say plainly what does not work or was not checked, and what only I can check: the real boards in `production`, Steam Cloud, and the
-  share menu on an iPhone.
+- Say plainly what does not work or was not checked, and what only I can check, such as the share menu on an iPhone.
 - If an old test fails, fix the code. Change a test only where this prompt changes the rule, and name it.
 - If you are stuck on the same problem after three real attempts, write down what you tried and ask me.
 

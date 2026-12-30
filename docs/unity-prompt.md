@@ -4,7 +4,7 @@ This file is a prompt for an AI coding agent that controls the Unity Editor thro
 game with the same rules. The models are low poly, and their materials use pixel-art textures in the style of the 2D game.
 
 Is the 3D version already there? Then go on with [`unity-features-prompt.md`](unity-features-prompt.md): main menu, three
-saves, settings, a tutorial, a gem of the day, leaderboards and more.
+saves, settings, a tutorial, a gem of the day and more.
 
 ## How to use it
 
