@@ -16,7 +16,7 @@ This file is a prompt for an AI coding agent that controls the Unity Editor thro
 | Royal commissions | [12](#12-royal-commissions) |
 | Guided tutorial | [13](#13-guided-tutorial) |
 | Gem of the day | [14](#14-gem-of-the-day) |
-| Online leaderboard (Steam) | [15](#15-leaderboards) |
+| Online leaderboard, one for all platforms | [15](#15-leaderboards) |
 
 ## How to use it
 
@@ -65,7 +65,8 @@ those.
   them. All new numbers go in `Balance`.
 - Content comes from the editor builders, so that it can be built again. Never edit scenes, prefabs or assets as text.
 - After every visual change, take a screenshot in landscape and in portrait and look at it.
-- Do not use paid services or the Asset Store. Do not make accounts, publish anything or spend money.
+- Do not use paid services or the Asset Store; Unity Leaderboards (section 15) is the one service that comes in. Do not make
+  accounts, publish anything or spend money.
 - If something is open, choose the simplest option, write it in `Docs/PROGRESS.md` and go on. Ask me only when a wrong guess
   would cost a lot of work.
 
@@ -163,6 +164,7 @@ settings file. Each tab has *Back to default*. Show only what works on this devi
 | | Frame rate, phones only | 30, **60** |
 | Game | Show the next goal | **On**, off |
 | | Vibration, phones only | **On**, off |
+| | Online boards, and what goes with it (section 15) | On, **off until the player says yes** |
 | | Play the tutorial again, Show tips again | Buttons |
 | Accessibility | Reduced motion | **As the system says where Unity can tell, else off** |
 | | Text size | **100**, 125, 150% |
@@ -466,62 +468,134 @@ in the result as *5 dead centre*. The score itself does not change.
 
 ## 15. Leaderboards
 
-**Steam**, because it needs no server, no login screen and no monthly cost. Everything goes through one interface, like the shop:
+**One board for everybody**, on Android, iPhone and computers, with **Unity Leaderboards**. Everyone gets the same gem of the day,
+so everyone belongs on the same list. It needs no server of our own. Everything goes through one interface, like the shop:
 
 ```csharp
 public interface ILeaderboards
 {
-    bool Available { get; }                    // false when offline or when there is no store
+    BoardState State { get; }                  // Off, Offline, Ready
     void Submit(string board, int value);      // keeps the best; sends it later when offline
-    Task<BoardPage> Read(string board, BoardView view);   // Friends, AroundMe, Top
+    Task<BoardPage> Read(string board, BoardView view);   // AroundMe, Top
     event Action Changed;
 }
 ```
 
 | Class | Used for |
 |---|---|
-| `FakeLeaderboards` | Editor and tests: other players, empty, slow, offline, refused |
-| `OwnResults` | Phones, for now: only the player's own best results, and a line that online boards are on Steam |
-| `SteamLeaderboards` | The Steam build |
+| `FakeLeaderboards` | Editor and tests: other players, empty, slow, offline, refused, a board that was just emptied |
+| `UnityLeaderboards` | The real thing, on every platform |
 
-| Board | Name | Value, highest first |
-|---|---|---|
-| Gem of the day | `day_2027-01-04`, one per date | As in section 14 |
-| Royal commissions | `royal` | Highest number delivered in one slot |
-| Logbook | `logbook` | `cuts × 100000 + sum of all best scores`, for the best slot |
+When the boards are off or cannot be reached, the screen shows the player's own best results and says why.
 
-- **The screen** opens on *Friends*, with *Around me* and *Top 100* next to it: rank, name, value in words (*87, 5 dead centre*;
-  *312 cuts*). The player's own row stands out. Without a connection it shows the own results and says so.
-- Send only when a value is better than the last one sent. Keep what could not be sent in the profile and try again at the next
-  start and every few minutes.
+### The boards
+
+| Board | ID | Value, highest first | Emptied |
+|---|---|---|---|
+| Gem of the day | `day_0` to `day_6` | As in section 14 | Every 7 days |
+| Royal commissions | `royal` | Highest number delivered in one slot | Every 30 days |
+| Logbook | `logbook` | `cuts × 100000 + sum of all best scores`, for the best slot | Every 30 days |
+
+**Seven boards take turns for the gem of the day**, because a game cannot make new boards by itself: the board is `day_` and
+`day % 7`. So `day_0` is Thursday and `day_4` is Monday. Each is emptied at **09:00 UTC on the day before its date**, just before
+that date begins anywhere on earth. Every time zone can then play its whole day, and there are more than four days left to send a
+result from a phone that was offline.
+
+**Check before sending a day.** Ask the service when this board is emptied next (`GetVersionsAsync`, `NextReset`). It must be
+09:00 UTC on the sixth day after the date of the gem, give or take a minute. If not, the clock of the device is wrong or the result
+is too late: keep it as an own result and do not send it. For 4 January 2027 that moment is 10 January 2027, 09:00 UTC.
+
+**`royal` and `logbook` are emptied too**, so that they show who is playing now, and players who left or deleted their data
+disappear by themselves. The game knows its own values from the saves. At every start it compares them with
+`GetPlayerScoreAsync` and sends what is missing or better.
+
+Write each board as a `.lb` file; the file name is the ID. This is `day_4.lb`:
+
+```json
+{
+  "$schema": "https://ugs-config-schemas.unity3d.com/v1/leaderboards.schema.json",
+  "Name": "Gem of the day, Monday",
+  "SortOrder": "desc",
+  "UpdateType": "keepBest",
+  "ResetConfig": { "Start": "2027-01-10T09:00:00Z", "Schedule": "@every 168h" }
+}
+```
+
+- `Start` is the first such moment after the boards go online. Use `@every 168h` and `@every 720h` and no cron times: the
+  documentation does not say in which time zone those run.
+- No archives: old results are not shown anywhere, so do not keep them.
+- Check the field names against the schema. A board that exists cannot always be changed, so get it right in *development* first.
+
+### The screen
+
+- Tabs: *Today*, *Yesterday*, *Royal commissions*, *Logbook*. It opens on *Around me*, with *Top 100* next to it.
+- A row has rank, name and value in words (*87, 5 dead centre*; *312 cuts*). The player's own row stands out. Say *Place 12 of 340*
+  if the service gives a total. Check whether it counts ranks from 0, and show them from 1.
+- There is no friends list. Friends compare with the shared text of section 14.
 - The game never waits for the board. Failing is not an error the player has to close.
 - Practice workshops never send anything.
-- Scores come from the player's own computer, so they can be faked. That cannot be solved without a server. This is why
-  *Friends* comes first. Refuse values that cannot exist when reading (over 10099 for a day).
+- **Scores can be faked**, because they come from the player's own device. That is why the screen opens on *Around me*. Leave out
+  rows that cannot exist: over 10099 for a day, over 40040000 for the logbook.
 
-### Steam
+### Names and privacy
 
-- **Package:** [Steamworks.NET](https://steamworks.github.io/installation/), through the Package Manager with
-  `https://github.com/rlabrecque/Steamworks.NET.git?path=/com.rlabrecque.steamworks.net#<version>`. Look up the newest release
-  and pin it.
-- Its own assembly with a define symbol (`FACETFALL_STEAM`), so that no Steam code gets into phone builds. The game also has to
-  start without Steam running.
-- One class starts Steam, runs its callbacks every frame and shuts it down. The Steam shop will use the same class later.
-- **To send**, use `FindOrCreateLeaderboard` (descending, numeric) and `UploadLeaderboardScore` with *KeepBest*. **To read**, use
-  `FindLeaderboard`, so that looking never creates a board, and `DownloadLeaderboardEntries` with *Friends*, *GlobalAroundUser* or
-  *Global*.
-- Steam's limits, December 2026: 10 uploads per 10 minutes with one at a time, a whole number of 32 bits per score, and 10,000
-  boards per game, which is 27 years of daily boards. Put uploads in a queue.
-- Send a gem of the day only if its date is at most one day away from Steam's own time (`SteamUtils.GetServerRealTime`).
-- **App ID 480** is Valve's public test app, shared by everybody. Use it only to see that Steam starts. Do not create boards or
-  send scores under it. Until I give you my own App ID, test with `FakeLeaderboards` and say that the real boards are not tested.
+- **Ask first.** Nothing is sent, and nobody is signed in, before the player says yes to: *Join the online boards? Other players see
+  your name and your scores.* Ask it the first time the leaderboards are opened, not before. *No* is fine, and can be changed in the
+  settings.
+- **Names are never typed.** The game makes them from a list of 40 friendly words and the 20 gems, such as *Quiet Garnet*. The
+  player gets three to choose from and *Three others*. No filter for bad words is needed then. Send it with
+  `UpdatePlayerNameAsync` without the space (`QuietGarnet`); the service adds a number such as `#12345`.
+- **Never trust a name that comes in.** If it is not made of our two lists, show *Unknown jeweller*. Show it as plain text,
+  without rich text tags.
+- **Delete my online data** in the settings: explain, ask once, then call `DeleteAccountAsync`, forget the name and switch the boards
+  off. That does not take the scores off the boards; they go when a board is emptied. Say so: *Your scores disappear within
+  30 days.*
+- Players are signed in anonymously, with nothing to fill in. After installing again they are a new player. That costs little,
+  because the boards are emptied and the game sends its best values again.
+
+New lines on the *Game* tab of the settings: *Online boards* (on, **off** until the player says yes), *Choose another name*, and
+*Delete my online data*. The last two only show when the boards are on.
+
+### Unity's services
+
+- **Packages:** `com.unity.services.leaderboards` (2.4.1 in December 2026), `com.unity.services.authentication` (3.9.1) and
+  `com.unity.services.deployment`. Check the newest versions, and the names below against the installed ones.
+- **Start:** `UnityServices.InitializeAsync` once, in one class for the whole game. If the shop starts it already, use that. Then
+  `SignInAnonymouslyAsync`, only after a yes. It signs in the same player again after a restart.
+- **Calls:** `AddPlayerScoreAsync`, `GetPlayerScoreAsync`, `GetPlayerRangeAsync` for *Around me*, `GetScoresAsync` for *Top 100*,
+  `GetVersionsAsync`.
+- **Limit:** 60 requests per minute for each player. Keep a page for a minute before asking again, and after a 429 wait as long as
+  the answer says. Send again at the next start and every few minutes, never in a tight loop.
+- **Environments:** the Editor and test builds use `development`, release builds `production`
+  (`InitializationOptions.SetEnvironmentName`). A test score must never reach the real boards.
+- **Messages from Unity (Digital Services Act):** a game that uses Unity's sign-in must show them. After signing in, compare
+  `LastNotificationDate` with the last one read and show what `GetNotificationsAsync` gives. When signing in is refused, show the
+  `Notifications` of the `AuthenticationException`.
+- Only `UnityLeaderboards` and the class that starts the services may use these packages. The game has to work fully without them,
+  also when Unity stops the service or starts asking money for it.
 
 ### What I do myself
 
-Write these steps for me in `Docs/STEAM-SETUP.md`: a Steamworks account and the fee for an app, the App ID and where to put it
-(`steam_appid.txt` is for testing and must not ship), a test build for a friend's account, and Steam Cloud. For Cloud, Auto-Cloud
-needs no code: give the exact folder and file patterns for the slots and the profile, and leave out the settings and the shop.
-Mention that company and product name in the Player Settings decide the save folder, so **they must not change after release**.
+You cannot do these, because they need my accounts. Write them for me as steps in `Docs/ONLINE-SETUP.md`:
+
+- Make a project in the Unity Cloud Dashboard, link it in *Project Settings → Services*, and add the environment `development`.
+- Put the boards online with *Services → Deployment*, first in `development`, then in `production`, and check there that the next
+  reset of each board is right.
+- What Unity's services cost. Leaderboards is *free for a limited time*, so look at the pricing page before release.
+- A privacy policy, and the answers for the privacy forms of the App Store and Google Play: an anonymous player ID, a made-up
+  name and scores. Write a first version of both for me to check.
+
+Until the project is linked, test with `FakeLeaderboards` and say that the real boards are not tested. Once it is linked, send one
+result to `development` and read it back.
+
+### Steam, later
+
+The Steam build uses the same boards. Do not add Steam packages now. Write in `Docs/STEAM-SETUP.md` what is needed then:
+
+- **Steam Cloud** for the saves. Auto-Cloud needs no code: give the exact folder and file patterns for the slots and the profile, and
+  leave out the settings and the shop. Company and product name in the Player Settings decide the save folder, so **they must not
+  change after release**.
+- **Signing in with Steam**, which Unity's service supports, so that somebody with two computers is one player on the boards.
 
 ## 16. Phases
 
@@ -566,8 +640,10 @@ end; and skipping and restarting work at every step.
 difference, and the shared text is exactly right.
 
 **Phase 8 – Leaderboards.** Section 15.
-*Done when:* tests with `FakeLeaderboards` cover sending, a worse score, being offline and sending later, and the limit on uploads;
-a phone build has no Steam code in it; and the game starts with and without Steam running.
+*Done when:* tests cover the board and the reset moment for every day of a year in time zones from UTC−12 to UTC+14, a clock that
+is a week ahead, a result that is too late, a worse score, being offline and sending later, a board that was emptied, and the
+limit on requests; a test shows that nothing goes online before the player says yes; and the game plays as normal without a
+connection.
 
 **Phase 9 – Final check.** All tests, the worked example, and a whole evening of play in fast motion: a new workshop, the tutorial,
 the first rank, Pip, a second slot, the gem of the day. Every new screen at 1920×1080, 1280×800, 1080×1920 and 720×1280. Builds
@@ -578,8 +654,8 @@ everything in section 3 that must stay the same has been checked.
 ## 17. How to report
 
 - After each phase: what works now, screenshots, test results with numbers, and what is still open. Keep it short.
-- Say plainly what does not work or was not checked, and what only I can check: the real Steam boards, Steam Cloud, and the share
-  menu on an iPhone.
+- Say plainly what does not work or was not checked, and what only I can check: the real boards in `production`, Steam Cloud, and the
+  share menu on an iPhone.
 - If an old test fails, fix the code. Change a test only where this prompt changes the rule, and name it.
 - If you are stuck on the same problem after three real attempts, write down what you tried and ask me.
 
